@@ -15,9 +15,9 @@ func TestResolve(t *testing.T) {
 		want    string
 	}{
 		{"env wins", "/custom", "/app", "/home/u/.config", "/custom"},
-		{"user config", "", "/app", "/home/u/.config", "/home/u/.config/levelution"},
+		{"user config", "", "/app", "/home/u/.config", filepath.Join("/home/u/.config", "levelution")},
 		{"no user dir", "", "/app", "", "."},
-		{"no exe", "", "", "/home/u/.config", "/home/u/.config/levelution"},
+		{"no exe", "", "", "/home/u/.config", filepath.Join("/home/u/.config", "levelution")},
 	}
 	for _, c := range cases {
 		if got := resolve(c.env, c.exeDir, c.userDir); got != c.want {
