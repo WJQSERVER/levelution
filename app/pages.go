@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) modelsPage() {
-	ui.Column().Style(pageStyle).Children(func() {
+	scrollPage(func() {
 		ui.Text(locales.ModelsHeading()).Style(headingStyle)
 
 		ui.Row().Style(rowStyle).Children(func() {
@@ -82,14 +82,14 @@ func (a *App) modelsPage() {
 						a.modelName.Set(m.Name)
 					}
 					a.page.Set("transcribe")
-				}).Style(s.Grow(1))
+				}).Style(s.MinHeight(240))
 			})
 	})
 }
 
 func (a *App) settingsPage() {
 	a.loadFontFamilies()
-	ui.Column().Style(pageStyle).Children(func() {
+	scrollPage(func() {
 		ui.Text(locales.SettingsHeading()).Style(headingStyle)
 		a.updateSection()
 

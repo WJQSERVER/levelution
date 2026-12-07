@@ -51,7 +51,7 @@ func (a *App) languageCode() string {
 }
 
 func (a *App) transcribePage() {
-	ui.Column().Style(pageStyle).Children(func() {
+	scrollPage(func() {
 		ui.Text(locales.TranscribeHeading()).Style(headingStyle)
 		if a.libErr != nil {
 			ui.Text(locales.LibraryMissing(a.libErr.Error())).Style(s.TextColor(s.Palette.Danger))
@@ -158,7 +158,7 @@ func (a *App) segmentsPane() {
 					ui.Text(formatTime(seg.T0)).Style(monoStyle)
 					ui.Text(seg.Text).Style(s.Grow(1))
 				})
-			}).Style(s.Grow(1))
+			}).Style(s.Height(320))
 		})
 }
 
@@ -182,12 +182,12 @@ func (a *App) wordsPane() {
 				case 2:
 					ui.Text(formatTime(w.T1))
 				}
-			}).Style(s.Grow(1))
+			}).Style(s.Height(320))
 		})
 }
 
 func (a *App) transcriptPane() {
-	ui.TextArea(a.transcript).Style(s.Grow(1), s.MinHeight(200))
+	ui.TextArea(a.transcript).Style(s.MinHeight(320))
 }
 
 // --- actions --------------------------------------------------------------

@@ -366,6 +366,13 @@ func New() *App {
 	return a
 }
 
+// scrollPage wraps a page so it scrolls when the window is short.
+func scrollPage(fn func()) ui.Element {
+	return ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(scrollPageStyle).Children(fn)
+	})
+}
+
 // View makes the window's interface.
 func (a *App) View() {
 	// These need the running app; view tests run the rest without one.
