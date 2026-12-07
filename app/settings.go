@@ -1,10 +1,9 @@
 package app
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"time"
+
+	"levelution/config"
 )
 
 // prefs is what the app keeps between runs.
@@ -58,44 +57,17 @@ func defaultPrefs() prefs {
 	}
 }
 
-func settingsPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "levelution", "settings.json")
-}
-
 // loadPrefs reads the saved settings, keeping defaults for what is missing.
 func loadPrefs() prefs {
 	p := defaultPrefs()
-	path := settingsPath()
-	if path == "" {
-		return p
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return p
-	}
-	if err := json.Unmarshal(data, &p); err != nil {
+	if _, err := config.LoadJSON("settings.json", &p); err != nil {
 		return defaultPrefs()
 	}
 	return p
 }
 
 func savePrefs(p prefs) error {
-	path := settingsPath()
-	if path == "" {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o644)
+	return config.SaveJSON("settings.json", p)
 }
 
 // scheduleSave writes the settings after a quiet moment, so dragging a slider

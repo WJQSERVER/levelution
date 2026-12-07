@@ -103,6 +103,22 @@ func TestProbeExtractBurn(t *testing.T) {
 	}
 }
 
+func TestEncodeOptionDefaults(t *testing.T) {
+	var o EncodeOptions
+	if o.videoCodec() != "libx264" || o.crf() != 20 || o.preset() != "veryfast" ||
+		o.audioCodec() != "aac" || o.audioBitrate() != "192k" ||
+		o.audioRate() != 48000 || o.audioChannels() != 2 {
+		t.Errorf("defaults: %+v", o)
+	}
+	o = EncodeOptions{VideoCodec: "h265", CRF: 28, Preset: "medium",
+		AudioCodec: "libmp3lame", AudioBitrate: "320k", AudioRate: 44100, AudioChannels: 1}
+	if o.videoCodec() != "libx265" || o.crf() != 28 || o.preset() != "medium" ||
+		o.audioCodec() != "libmp3lame" || o.audioBitrate() != "320k" ||
+		o.audioRate() != 44100 || o.audioChannels() != 1 {
+		t.Errorf("custom: %+v", o)
+	}
+}
+
 func TestCancel(t *testing.T) {
 	tool := requireFFmpeg(t)
 	dir := t.TempDir()

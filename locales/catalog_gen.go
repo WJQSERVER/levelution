@@ -1223,6 +1223,246 @@ func (msgs Messages) ImageWmExtracted(text string) string {
 	return Catalog.Format(msgs.locale, "imageWmExtracted", map[string]any{"text": text})
 }
 
+// EncodeSettings says "编码设置"
+// in the language the app shows.
+func EncodeSettings() string {
+	return i18n.Say(func(l string) string { return In(l).EncodeSettings() })
+}
+
+// EncodeSettings says "编码设置"
+// in the language of msgs.
+func (msgs Messages) EncodeSettings() string {
+	return Catalog.Format(msgs.locale, "encodeSettings", nil)
+}
+
+// VideoCodec says "视频编码"
+// in the language the app shows.
+func VideoCodec() string {
+	return i18n.Say(func(l string) string { return In(l).VideoCodec() })
+}
+
+// VideoCodec says "视频编码"
+// in the language of msgs.
+func (msgs Messages) VideoCodec() string {
+	return Catalog.Format(msgs.locale, "videoCodec", nil)
+}
+
+// EncoderPreset says "编码预设"
+// in the language the app shows.
+func EncoderPreset() string {
+	return i18n.Say(func(l string) string { return In(l).EncoderPreset() })
+}
+
+// EncoderPreset says "编码预设"
+// in the language of msgs.
+func (msgs Messages) EncoderPreset() string {
+	return Catalog.Format(msgs.locale, "encoderPreset", nil)
+}
+
+// Resolution says "分辨率"
+// in the language the app shows.
+func Resolution() string {
+	return i18n.Say(func(l string) string { return In(l).Resolution() })
+}
+
+// Resolution says "分辨率"
+// in the language of msgs.
+func (msgs Messages) Resolution() string {
+	return Catalog.Format(msgs.locale, "resolution", nil)
+}
+
+// FrameRate says "帧率"
+// in the language the app shows.
+func FrameRate() string {
+	return i18n.Say(func(l string) string { return In(l).FrameRate() })
+}
+
+// FrameRate says "帧率"
+// in the language of msgs.
+func (msgs Messages) FrameRate() string {
+	return Catalog.Format(msgs.locale, "frameRate", nil)
+}
+
+// AudioCodec says "音频编码"
+// in the language the app shows.
+func AudioCodec() string {
+	return i18n.Say(func(l string) string { return In(l).AudioCodec() })
+}
+
+// AudioCodec says "音频编码"
+// in the language of msgs.
+func (msgs Messages) AudioCodec() string {
+	return Catalog.Format(msgs.locale, "audioCodec", nil)
+}
+
+// AudioBitrate says "音频码率"
+// in the language the app shows.
+func AudioBitrate() string {
+	return i18n.Say(func(l string) string { return In(l).AudioBitrate() })
+}
+
+// AudioBitrate says "音频码率"
+// in the language of msgs.
+func (msgs Messages) AudioBitrate() string {
+	return Catalog.Format(msgs.locale, "audioBitrate", nil)
+}
+
+// AudioRate says "采样率"
+// in the language the app shows.
+func AudioRate() string {
+	return i18n.Say(func(l string) string { return In(l).AudioRate() })
+}
+
+// AudioRate says "采样率"
+// in the language of msgs.
+func (msgs Messages) AudioRate() string {
+	return Catalog.Format(msgs.locale, "audioRate", nil)
+}
+
+// Channels says "声道"
+// in the language the app shows.
+func Channels() string {
+	return i18n.Say(func(l string) string { return In(l).Channels() })
+}
+
+// Channels says "声道"
+// in the language of msgs.
+func (msgs Messages) Channels() string {
+	return Catalog.Format(msgs.locale, "channels", nil)
+}
+
+// Preset says "导出预设"
+// in the language the app shows.
+func Preset() string {
+	return i18n.Say(func(l string) string { return In(l).Preset() })
+}
+
+// Preset says "导出预设"
+// in the language of msgs.
+func (msgs Messages) Preset() string {
+	return Catalog.Format(msgs.locale, "preset", nil)
+}
+
+// ApplyPreset says "应用"
+// in the language the app shows.
+func ApplyPreset() string {
+	return i18n.Say(func(l string) string { return In(l).ApplyPreset() })
+}
+
+// ApplyPreset says "应用"
+// in the language of msgs.
+func (msgs Messages) ApplyPreset() string {
+	return Catalog.Format(msgs.locale, "applyPreset", nil)
+}
+
+// DeletePreset says "删除预设"
+// in the language the app shows.
+func DeletePreset() string {
+	return i18n.Say(func(l string) string { return In(l).DeletePreset() })
+}
+
+// DeletePreset says "删除预设"
+// in the language of msgs.
+func (msgs Messages) DeletePreset() string {
+	return Catalog.Format(msgs.locale, "deletePreset", nil)
+}
+
+// PresetName says "预设名称"
+// in the language the app shows.
+func PresetName() string {
+	return i18n.Say(func(l string) string { return In(l).PresetName() })
+}
+
+// PresetName says "预设名称"
+// in the language of msgs.
+func (msgs Messages) PresetName() string {
+	return Catalog.Format(msgs.locale, "presetName", nil)
+}
+
+// SavePreset says "保存预设"
+// in the language the app shows.
+func SavePreset() string {
+	return i18n.Say(func(l string) string { return In(l).SavePreset() })
+}
+
+// SavePreset says "保存预设"
+// in the language of msgs.
+func (msgs Messages) SavePreset() string {
+	return Catalog.Format(msgs.locale, "savePreset", nil)
+}
+
+// PresetNameNeeded says "请先输入预设名称"
+// in the language the app shows.
+func PresetNameNeeded() string {
+	return i18n.Say(func(l string) string { return In(l).PresetNameNeeded() })
+}
+
+// PresetNameNeeded says "请先输入预设名称"
+// in the language of msgs.
+func (msgs Messages) PresetNameNeeded() string {
+	return Catalog.Format(msgs.locale, "presetNameNeeded", nil)
+}
+
+// PresetSaved says "预设已保存：{name}"
+// in the language the app shows.
+func PresetSaved(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PresetSaved(name) })
+}
+
+// PresetSaved says "预设已保存：{name}"
+// in the language of msgs.
+func (msgs Messages) PresetSaved(name string) string {
+	return Catalog.Format(msgs.locale, "presetSaved", map[string]any{"name": name})
+}
+
+// PresetDeleted says "预设已删除：{name}"
+// in the language the app shows.
+func PresetDeleted(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PresetDeleted(name) })
+}
+
+// PresetDeleted says "预设已删除：{name}"
+// in the language of msgs.
+func (msgs Messages) PresetDeleted(name string) string {
+	return Catalog.Format(msgs.locale, "presetDeleted", map[string]any{"name": name})
+}
+
+// PresetApplied says "已应用预设：{name}"
+// in the language the app shows.
+func PresetApplied(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PresetApplied(name) })
+}
+
+// PresetApplied says "已应用预设：{name}"
+// in the language of msgs.
+func (msgs Messages) PresetApplied(name string) string {
+	return Catalog.Format(msgs.locale, "presetApplied", map[string]any{"name": name})
+}
+
+// ConfigDir says "配置目录"
+// in the language the app shows.
+func ConfigDir() string {
+	return i18n.Say(func(l string) string { return In(l).ConfigDir() })
+}
+
+// ConfigDir says "配置目录"
+// in the language of msgs.
+func (msgs Messages) ConfigDir() string {
+	return Catalog.Format(msgs.locale, "configDir", nil)
+}
+
+// HintAutoZero says "0 = 自动"
+// in the language the app shows.
+func HintAutoZero() string {
+	return i18n.Say(func(l string) string { return In(l).HintAutoZero() })
+}
+
+// HintAutoZero says "0 = 自动"
+// in the language of msgs.
+func (msgs Messages) HintAutoZero() string {
+	return Catalog.Format(msgs.locale, "hintAutoZero", nil)
+}
+
 // VideoEffects says "视频效果"
 // in the language the app shows.
 func VideoEffects() string {

@@ -284,6 +284,48 @@ func TestSeedFromPassword(t *testing.T) {
 	}
 }
 
+func TestEncodeOptions(t *testing.T) {
+	a := New()
+	o := a.encodeOptions()
+	if o.VideoCodec != "h264" || o.CRF != 20 || o.Preset != "veryfast" ||
+		o.AudioCodec != "aac" || o.AudioRate != 48000 || o.AudioChannels != 2 {
+		t.Errorf("defaults = %+v", o)
+	}
+	a.encVideoCodec.Set("H.265")
+	a.encCRF.Set(28)
+	a.encAudioCodec.Set("MP3")
+	a.encAudioRate.Set("44100")
+	a.encChannels.Set("1")
+	o = a.encodeOptions()
+	if o.VideoCodec != "h265" || o.CRF != 28 || o.AudioCodec != "libmp3lame" ||
+		o.AudioRate != 44100 || o.AudioChannels != 1 {
+		t.Errorf("options = %+v", o)
+	}
+}
+
+func TestPresetRoundTrip(t *testing.T) {
+	t.Setenv("LEVELUTION_CONFIG_DIR", t.TempDir())
+	a := New()
+	a.encCRF.Set(33)
+	a.encPreset.Set("slow")
+	a.presetName.Set("测试预设")
+	a.savePreset()
+	if got := a.presets.Peek(); len(got) != 1 || got[0].Name != "测试预设" {
+		t.Fatalf("presets = %+v", got)
+	}
+	a.encCRF.Set(20)
+	a.encPreset.Set("veryfast")
+	a.applyPreset("测试预设")
+	if a.encCRF.Peek() != 33 || a.encPreset.Peek() != "slow" {
+		t.Errorf("applied crf %v preset %q", a.encCRF.Peek(), a.encPreset.Peek())
+	}
+	a.presetChoice.Set("测试预设")
+	a.deletePreset()
+	if got := a.presets.Peek(); len(got) != 0 {
+		t.Errorf("presets after delete = %+v", got)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

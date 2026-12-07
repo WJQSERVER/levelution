@@ -47,12 +47,73 @@ func overlayPosition(pos string, margin int) string {
 	}
 }
 
+// EncodeOptions configures the encoders. Zero values pick the defaults:
+// H.264, CRF 20, the veryfast preset, AAC 192k at 48 kHz stereo, the first
+// clip's size and 30 fps.
+type EncodeOptions struct {
+	VideoCodec    string // "h264" or "h265"
+	CRF           int
+	Preset        string
+	Width, Height int
+	FPS           int
+	AudioCodec    string // "aac", "libmp3lame", ...
+	AudioBitrate  string // e.g. "192k"
+	AudioRate     int
+	AudioChannels int
+}
+
+func (o EncodeOptions) videoCodec() string {
+	if o.VideoCodec == "h265" {
+		return "libx265"
+	}
+	return "libx264"
+}
+
+func (o EncodeOptions) crf() int {
+	if o.CRF > 0 {
+		return o.CRF
+	}
+	return 20
+}
+
+func (o EncodeOptions) preset() string {
+	if o.Preset != "" {
+		return o.Preset
+	}
+	return "veryfast"
+}
+
+func (o EncodeOptions) audioCodec() string {
+	if o.AudioCodec != "" {
+		return o.AudioCodec
+	}
+	return "aac"
+}
+
+func (o EncodeOptions) audioBitrate() string {
+	if o.AudioBitrate != "" {
+		return o.AudioBitrate
+	}
+	return "192k"
+}
+
+func (o EncodeOptions) audioRate() int {
+	if o.AudioRate > 0 {
+		return o.AudioRate
+	}
+	return 48000
+}
+
+func (o EncodeOptions) audioChannels() int {
+	if o.AudioChannels > 0 {
+		return o.AudioChannels
+	}
+	return 2
+}
+
 // ConcatOptions configures a concatenation.
 type ConcatOptions struct {
-	Width     int // 0 takes the first video's size (or 1280x720)
-	Height    int
-	FPS       int // 0 uses 30
-	CRF       int // 0 uses 20
+	Encode    EncodeOptions
 	Watermark *WatermarkSpec
 	Video     *VideoFilters // applied to each clip before scaling
 	Progress  ProgressFunc
@@ -68,15 +129,12 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 	if len(clips) == 0 {
 		return fmt.Errorf("no clips")
 	}
-	fps := opts.FPS
+	enc := opts.Encode
+	fps := enc.FPS
 	if fps <= 0 {
 		fps = 30
 	}
-	crf := opts.CRF
-	if crf <= 0 {
-		crf = 20
-	}
-	width, height := opts.Width, opts.Height
+	width, height := enc.Width, enc.Height
 	if width <= 0 || height <= 0 {
 		width, height = 1280, 720
 		if t.ProbeAvailable() {
@@ -124,7 +182,7 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 		}
 		out := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
-		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, crf, opts.Watermark, opts.Video,
+		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, enc, opts.Watermark, opts.Video,
 			func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
@@ -159,7 +217,7 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 // normalizePart re-encodes one clip to the common format of the concat, with
 // the watermark burned in when one is set.
 func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time.Duration,
-	out string, width, height, fps, crf int, wm *WatermarkSpec, video *VideoFilters,
+	out string, width, height, fps int, enc EncodeOptions, wm *WatermarkSpec, video *VideoFilters,
 	progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
 	if c.In > 0 {
@@ -227,8 +285,9 @@ func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time
 		args = append(args, "-shortest")
 	}
 	args = append(args,
-		"-c:v", "libx264", "-crf", strconv.Itoa(crf), "-preset", "veryfast",
-		"-c:a", "aac", "-ar", "48000", "-ac", "2",
+		"-c:v", enc.videoCodec(), "-crf", strconv.Itoa(enc.crf()), "-preset", enc.preset(),
+		"-c:a", enc.audioCodec(), "-b:a", enc.audioBitrate(),
+		"-ar", strconv.Itoa(enc.audioRate()), "-ac", strconv.Itoa(enc.audioChannels()),
 		"-progress", "pipe:1", "-nostats", out)
 	return runProgress(ctx, exec.CommandContext(ctx, t.FFmpeg, args...), dur, progress)
 }

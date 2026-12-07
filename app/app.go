@@ -66,6 +66,23 @@ type App struct {
 	burnCancelMu     sync.Mutex
 	burnCancel       context.CancelFunc
 
+	// Export encoding and presets.
+	encOpen         *ui.Signal[bool]
+	encVideoCodec   *ui.Signal[string]
+	encCRF          *ui.Signal[float64]
+	encPreset       *ui.Signal[string]
+	encWidth        *ui.Signal[float64]
+	encHeight       *ui.Signal[float64]
+	encFPS          *ui.Signal[float64]
+	encAudioCodec   *ui.Signal[string]
+	encAudioBitrate *ui.Signal[string]
+	encAudioRate    *ui.Signal[string]
+	encChannels     *ui.Signal[string]
+	presets         *ui.Signal[[]encodePreset]
+	presetChoice    *ui.Signal[string]
+	presetName      *ui.Signal[string]
+	presetStatus    *ui.Signal[string]
+
 	// Video effects.
 	veOpen       *ui.Signal[bool]
 	veBrightness *ui.Signal[float64]
@@ -197,6 +214,21 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		encOpen:          ui.NewSignal(false),
+		encVideoCodec:    ui.NewSignal("H.264"),
+		encCRF:           ui.NewSignal(20.0),
+		encPreset:        ui.NewSignal("veryfast"),
+		encWidth:         ui.NewSignal(0.0),
+		encHeight:        ui.NewSignal(0.0),
+		encFPS:           ui.NewSignal(0.0),
+		encAudioCodec:    ui.NewSignal("AAC"),
+		encAudioBitrate:  ui.NewSignal("192k"),
+		encAudioRate:     ui.NewSignal("48000"),
+		encChannels:      ui.NewSignal("2"),
+		presets:          newSliceSignal[encodePreset](),
+		presetChoice:     ui.NewSignal(""),
+		presetName:       ui.NewSignal(""),
+		presetStatus:     ui.NewSignal(""),
 		veOpen:           ui.NewSignal(false),
 		veBrightness:     ui.NewSignal(0.0),
 		veContrast:       ui.NewSignal(1.0),
@@ -302,6 +334,7 @@ func New() *App {
 		}
 	}
 	a.scanModels()
+	a.loadPresets()
 	return a
 }
 

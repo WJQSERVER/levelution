@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"levelution/config"
 	"levelution/locales"
 	"levelution/models"
 )
@@ -132,6 +133,11 @@ func (a *App) settingsPage() {
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.ModelDir())
 			ui.Text(a.modelDir).Style(mutedStyle)
+		})
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.ConfigDir())
+			ui.Text(config.Dir()).Style(mutedStyle)
+			ui.Button(locales.OpenFolder()).OnClick(func() { mygo.Shell.OpenPath(config.Dir()) })
 		})
 	})
 }
