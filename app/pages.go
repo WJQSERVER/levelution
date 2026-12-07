@@ -129,6 +129,12 @@ func (a *App) settingsPage() {
 			ui.TextInput(a.ffprobePath).Placeholder("ffprobe").Style(s.Grow(1))
 		})
 		ui.Text(a.mediaToolsStatus).Style(mutedStyle)
+		ui.Collapsible(locales.Environment(), a.envOpen, func() {
+			// What this process inherited: if ffmpeg's directory is missing
+			// here, the app was started before PATH changed.
+			ui.Text("PATH").Style(s.FontWeight(s.Bold))
+			ui.Text(os.Getenv("PATH")).Style(monoStyle)
+		})
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.LibraryPath())

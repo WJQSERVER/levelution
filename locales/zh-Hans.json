@@ -136,6 +136,7 @@
   "watermarkBitsNeeded": "请填写比特长度（嵌入时会自动记录）",
   "ffprobePath": "ffprobe 路径",
   "check": "检测",
+  "environment": "环境变量（诊断）",
   "appVersion": "版本",
   "checkUpdate": "检查更新",
   "installUpdate": "下载并安装",

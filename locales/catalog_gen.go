@@ -1667,6 +1667,18 @@ func (msgs Messages) Check() string {
 	return Catalog.Format(msgs.locale, "check", nil)
 }
 
+// Environment says "环境变量（诊断）"
+// in the language the app shows.
+func Environment() string {
+	return i18n.Say(func(l string) string { return In(l).Environment() })
+}
+
+// Environment says "环境变量（诊断）"
+// in the language of msgs.
+func (msgs Messages) Environment() string {
+	return Catalog.Format(msgs.locale, "environment", nil)
+}
+
 // AppVersion says "版本"
 // in the language the app shows.
 func AppVersion() string {
