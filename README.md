@@ -77,16 +77,16 @@ go vet ./...
 
 ## 发布
 
-`.github/workflows/release.yml` 在 `v*` tag（或手动触发）时运行：
+发布分成两条独立的轨道：
 
-1. 调用 `build-libcrispasr.yml` 构建 Vulkan 版共享库（Linux amd64/glibc、Windows amd64）
-2. 在 Linux 与 Windows 上分别把库放进 `resources/` 并执行 `go tool mygo build`
-3. 把两个平台的全部产物附加到对应的 GitHub Release
+- **CrispASR 共享库**（`.github/workflows/build-libcrispasr.yml`，手动触发）：构建 Linux/Windows 四种工具链的 Vulkan 库，统一转成 `.tar.zst`，连同原始 `LICENSE` 发布为 `CrispASR-Lib-vX.Y.Z`。Levelution 不会重复构建它。
+- **Levelution 应用**（`.github/workflows/release.yml`，`v*` tag 或手动触发）：从 `CrispASR-Lib-vX.Y.Z` 下载对应库，在 Linux/Windows 上执行 `go tool mygo build`，把应用产物发布到 `vX.Y.Z`。
+  - Linux：`.tar.gz`、`.deb`、`.rpm`
+  - Windows：NSIS 安装包 `levelution-setup-<version>-amd64.exe` 与便携 zip
 
-- Linux：`.tar.gz`、`.deb`、`.rpm`、`PKGBUILD`、`install.sh`
-- Windows：可执行文件目录、NSIS 安装包 `levelution-setup-<version>-amd64.exe`
+`release.yml` 顶部的 `CRISPASR_LIB_RELEASE` 指向使用的库版本。应用版本号来自 `mygo.json`，发布时 tag 应与之一致。
 
-Windows 安装包由 MyGo 内置的 NSIS 流程生成；不需要安装器的用户可以直接使用便携版目录。版本号来自 `mygo.json`，发布时 tag 应与之一致。
+配置与预设默认在用户配置目录；便携安装（可执行文件旁放 `portable` 标记或 `config/` 目录）会把它们留在应用文件夹内，也可以用 `LEVELUTION_CONFIG_DIR` 指定。
 
 ## i18n
 

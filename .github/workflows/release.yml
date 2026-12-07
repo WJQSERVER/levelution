@@ -1,24 +1,16 @@
 name: Release
 
-# Builds the CrispASR shared library (Vulkan, every CPU variant) for
-# linux-x86_64, windows-x86_64 then packages the Levelution app for both, and
-# attaches everything to the GitHub release of a v* tag.
+# Packages the Levelution app for Linux and Windows and attaches it to the
+# GitHub release of a v* tag.
 #
-# The library build is the reusable workflow in build-libcrispasr.yml; its
-# artifacts land in this run and the app jobs consume them.
+# The CrispASR shared library is NOT rebuilt here: it comes from its own
+# release (CrispASR-Lib-vX.Y.Z, built by build-libcrispasr.yml), so the two
+# products are released separately.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      crispasr_ref:
-        description: >-
-          CrispASR git ref to build. Leave empty to use the pinned
-          CRISPASR_REF of build-libcrispasr.yml.
-        required: false
-        default: ''
-        type: string
 
 concurrency:
   group: release-${{ github.ref }}
@@ -26,18 +18,16 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write   # create the release and upload its assets
+  contents: write   # read the library release, create the app release
+
+env:
+  # The library release this app build uses. Bump it when a new
+  # CrispASR-Lib-vX.Y.Z is published.
+  CRISPASR_LIB_RELEASE: CrispASR-Lib-v0.8.56
 
 jobs:
-  libs:
-    name: libcrispasr
-    uses: ./.github/workflows/build-libcrispasr.yml
-    with:
-      crispasr_ref: ${{ inputs.crispasr_ref || '' }}
-
   linux:
     name: Levelution (linux-amd64)
-    needs: libs
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -48,19 +38,17 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Fetch libcrispasr
-        uses: actions/download-artifact@v4
-        with:
-          name: libcrispasr-linux-x86_64-gcc-vulkan
-          path: /tmp/crispasr-lib
-
-      - name: Lay the library next to the app
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/crispasr-lib/x resources
-          tar -xzf /tmp/crispasr-lib/*.tar.gz -C /tmp/crispasr-lib/x
+          mkdir -p libs resources
+          gh release download "$CRISPASR_LIB_RELEASE" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'libcrispasr-linux-x86_64-gcc-vulkan.tar.zst' --dir libs
+          tar --zstd -xf libs/*.tar.zst -C libs
           # The ggml backend modules are loaded from the executable's
           # directory, so every library goes to the resources root.
-          cp -P /tmp/crispasr-lib/x/libcrispasr-*/lib/* resources/
+          cp -P libs/libcrispasr-*/lib/* resources/
 
       - name: Build and package
         run: go tool mygo build
@@ -78,7 +66,6 @@ jobs:
 
   windows:
     name: Levelution (windows-amd64)
-    needs: libs
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
@@ -89,16 +76,17 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Fetch libcrispasr
-        uses: actions/download-artifact@v4
-        with:
-          name: libcrispasr-windows-x86_64-msvc-vulkan
-          path: libs
-
-      - name: Lay the library next to the app
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          New-Item -ItemType Directory -Force resources | Out-Null
-          tar -xzf (Get-ChildItem libs\*.tar.gz | Select-Object -First 1).FullName -C libs
+          if (-not (Get-Command zstd -ErrorAction SilentlyContinue)) {
+            choco install zstd -y --no-progress
+          }
+          New-Item -ItemType Directory -Force libs, resources | Out-Null
+          gh release download "$env:CRISPASR_LIB_RELEASE" --repo "$env:GITHUB_REPOSITORY" `
+            --pattern 'libcrispasr-windows-x86_64-msvc-vulkan.tar.zst' --dir libs
+          tar --zstd -xf (Get-ChildItem libs\*.tar.zst | Select-Object -First 1).FullName -C libs
           $src = Get-ChildItem libs -Directory -Filter 'libcrispasr-*' | Select-Object -First 1
           # Runtime DLLs (crispasr, ggml, ggml-vulkan, ggml-cpu-*) all live
           # beside the executable: ggml discovers its backend modules there.

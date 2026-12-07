@@ -9,17 +9,11 @@ name: Build libcrispasr (Vulkan)
 #   windows-x86_64-mingw    MinGW-w64 GCC
 #
 # Each matrix leg uploads its own tarball, so one broken toolchain does not
-# keep the others from being published. On a v* tag they are all attached to
-# the GitHub release.
+# keep the others from being published. A publish job then packs them as
+# tar.zst and attaches them to a library release of their own
+# (CrispASR-Lib-vX.Y.Z), apart from the Levelution releases.
 
 on:
-  workflow_call:
-    inputs:
-      crispasr_ref:
-        description: CrispASR git ref to build
-        required: false
-        default: ''
-        type: string
   workflow_dispatch:
     inputs:
       crispasr_ref:
@@ -29,6 +23,14 @@ on:
         required: false
         default: ''
         type: string
+      release_tag:
+        description: Release that receives the libraries
+        required: false
+        default: CrispASR-Lib-v0.8.56
+        type: string
+
+permissions:
+  contents: write   # publish the library release
 
 env:
   # Pinned CrispASR revision. Bump deliberately; the dispatch input can
@@ -319,3 +321,42 @@ jobs:
           path: release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz
           if-no-files-found: error
 
+
+  publish:
+    name: Publish library release
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Pack as tar.zst
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y zstd
+          mkdir -p out work
+          for f in dist/*.tar.gz; do
+            name=$(basename "$f" .tar.gz)
+            rm -rf work && mkdir work
+            tar -xzf "$f" -C work
+            (cd work && tar -cf - .) | zstd -10 -T0 -o "out/$name.tar.zst"
+            if [ ! -f out/LICENSE ]; then
+              find work -maxdepth 2 -name LICENSE -exec cp {} out/ \;
+            fi
+          done
+          ls -lh out
+
+      - name: Attach them to the library release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_tag }}
+          body: |
+            CrispASR shared library (${{ env.CRISPASR_REF }}): the Vulkan backend
+            with every CPU variant, for Linux (glibc) and Windows.
+            Archives are tar.zst; the original licenses travel with them.
+          files: out/*
+          fail_on_unmatched_files: true
