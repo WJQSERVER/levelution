@@ -68,7 +68,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: levelution-linux-amd64
-          path: build/linux-amd64/
+          # The tar.gz already holds the binary, desktop entry, icons and
+          # install script; the deb and rpm are the installable packages.
+          path: |
+            build/linux-amd64/*.tar.gz
+            build/linux-amd64/*.deb
+            build/linux-amd64/*.rpm
           if-no-files-found: error
 
   windows:
@@ -110,10 +115,22 @@ jobs:
       - name: Build and package
         run: go tool mygo build
 
+      - name: Make the portable archive
+        shell: pwsh
+        run: |
+          $dir = 'build/windows-amd64'
+          $portable = 'build/levelution-windows-amd64-portable.zip'
+          # Everything but the installer: the exe, its DLLs and resources.
+          $items = Get-ChildItem $dir -Exclude '*setup*.exe'
+          Compress-Archive -Path $items.FullName -DestinationPath $portable -Force
+          Get-Item $portable | Format-List Name,Length
+
       - uses: actions/upload-artifact@v4
         with:
           name: levelution-windows-amd64
-          path: build/windows-amd64/
+          path: |
+            build/windows-amd64/*setup*.exe
+            build/levelution-windows-amd64-portable.zip
           if-no-files-found: error
 
   publish:
@@ -131,5 +148,12 @@ jobs:
       - name: Attach them to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/**
+          # Archives and installers only: the loose binaries and libraries
+          # are inside them.
+          files: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/*.zip
+            dist/*setup*.exe
           fail_on_unmatched_files: true
