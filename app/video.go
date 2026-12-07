@@ -151,25 +151,38 @@ func diagnoseTool(name, setting string) string {
 		fmt.Fprintf(&b, "  PATH 解析: 未找到 (%v)\n", err)
 	}
 	dirs := filepath.SplitList(os.Getenv("PATH"))
-	var found []string
+	var found, missing, unreadable []string
 	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
 		entries, err := os.ReadDir(d)
 		if err != nil {
+			if os.IsNotExist(err) {
+				missing = append(missing, d)
+			} else {
+				unreadable = append(unreadable, fmt.Sprintf("%s (%v)", d, err))
+			}
 			continue
 		}
 		for _, e := range entries {
 			base := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
-			if !e.IsDir() && strings.EqualFold(base, name) {
+			if strings.EqualFold(base, name) {
 				found = append(found, filepath.Join(d, e.Name()))
 			}
 		}
 	}
-	fmt.Fprintf(&b, "  PATH 共 %d 个目录，其中含有 %s* 的文件 %d 个:\n", len(dirs), name, len(found))
+	fmt.Fprintf(&b, "  PATH 共 %d 个目录（%d 个不存在，%d 个无法读取），其中含有 %s* 的文件 %d 个:\n",
+		len(dirs), len(missing), len(unreadable), name, len(found))
 	for _, f := range found {
-		fmt.Fprintf(&b, "    %s\n", f)
+		if fi, err := os.Stat(f); err != nil {
+			fmt.Fprintf(&b, "    %s（无法解析：%v）\n", f, err)
+		} else {
+			fmt.Fprintf(&b, "    %s（%d 字节）\n", f, fi.Size())
+		}
+	}
+	for _, u := range unreadable {
+		fmt.Fprintf(&b, "    无法读取的目录: %s\n", u)
 	}
 	return b.String()
 }

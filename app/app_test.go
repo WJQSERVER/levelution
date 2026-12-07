@@ -370,6 +370,23 @@ func TestDiagnoseTool(t *testing.T) {
 	if !strings.Contains(report, "不存在") {
 		t.Errorf("missing explicit path not reported:\n%s", report)
 	}
+
+	// A PATH directory that is gone.
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+filepath.Join(dir, "gone"))
+	if report = diagnoseTool("ffmpeg", ""); !strings.Contains(report, "1 个不存在") {
+		t.Errorf("missing PATH directory not counted:\n%s", report)
+	}
+
+	// A dangling link is found by name but cannot be resolved - the shape of
+	// a stale WinGet link.
+	os.Remove(fake)
+	if err := os.Symlink(filepath.Join(dir, "no-such-target"), fake); err != nil {
+		t.Skip("symlinks are not available")
+	}
+	t.Setenv("PATH", dir)
+	if report = diagnoseTool("ffmpeg", ""); !strings.Contains(report, "无法解析") {
+		t.Errorf("dangling link not reported:\n%s", report)
+	}
 }
 
 func TestPathAnomalies(t *testing.T) {
