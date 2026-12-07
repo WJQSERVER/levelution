@@ -98,6 +98,13 @@ type Lib struct {
 	AlignResultCharT1   func(r uintptr, word, i int32) int64
 	AlignResultFree     func(r uintptr)
 	FreeAlignerCache    func()
+	// Experimental Ultra alignment: a base aligner plus a local-head GGUF.
+	AlignWordsUltra      func(alignerModel, headModel, transcript string, samples []float32, nSamples int32, nThreads int32) uintptr
+	UltraResultNWords    func(r uintptr) int32
+	UltraResultWordText  func(r uintptr, i int32) string
+	UltraResultWordStart func(r uintptr, i int32) float64
+	UltraResultWordEnd   func(r uintptr, i int32) float64
+	UltraResultFree      func(r uintptr)
 
 	// Model detection and registry.
 	DetectBackendFromGGUF  func(path string, outName []byte, outCap int32) int32
@@ -179,6 +186,12 @@ func Load(path string) (*Lib, error) {
 	b.fn("crispasr_align_result_character_t1", &l.AlignResultCharT1, true)
 	b.fn("crispasr_align_result_free", &l.AlignResultFree, true)
 	b.fn("crispasr_free_aligner_cache", &l.FreeAlignerCache, true)
+	b.fn("crispasr_align_words_ultra_abi", &l.AlignWordsUltra, false)
+	b.fn("crispasr_ultra_align_result_n_words", &l.UltraResultNWords, false)
+	b.fn("crispasr_ultra_align_result_word_text", &l.UltraResultWordText, false)
+	b.fn("crispasr_ultra_align_result_word_start_ms", &l.UltraResultWordStart, false)
+	b.fn("crispasr_ultra_align_result_word_end_ms", &l.UltraResultWordEnd, false)
+	b.fn("crispasr_ultra_align_result_free", &l.UltraResultFree, false)
 
 	b.fn("crispasr_detect_backend_from_gguf", &l.DetectBackendFromGGUF, true)
 	b.fn("crispasr_detect_backends_from_gguf", &l.DetectBackendsFromGGUF, false)

@@ -110,6 +110,11 @@ func (a *App) transcribePage() {
 				ui.Textf("%.1f s", a.alignOffset)
 			})
 			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.UltraHead())
+				ui.TextInput(a.ultraHead).Style(s.Grow(1))
+				ui.Button(locales.ChooseFile()).OnClick(a.pickUltraHead)
+			})
+			ui.Row().Style(rowStyle).Children(func() {
 				ui.Text(locales.MinSpeech())
 				ui.Slider(a.vadMinSpeech, 50, 1000).Style(s.Width(110))
 				ui.Textf("%.0f", a.vadMinSpeech)
@@ -354,6 +359,25 @@ func (a *App) pollProgress(stop <-chan struct{}) {
 	}
 }
 
+// isUltraAligner reports whether a file is the Ultra aligner base, which can
+// take a separate local-head GGUF.
+func isUltraAligner(name string) bool {
+	return strings.Contains(strings.ToLower(name), "ultra")
+}
+
+func (a *App) pickUltraHead() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title:   locales.UltraHead(),
+			Filters: []mygo.FileFilter{{Name: "GGUF", Extensions: []string{"gguf"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		a.ultraHead.Set(paths[0])
+	}()
+}
+
 func (a *App) startAlign() {
 	if a.running.Peek() {
 		return
@@ -383,7 +407,19 @@ func (a *App) startAlign() {
 	a.status.Set(locales.Running())
 	go func() {
 		defer a.running.Set(false)
-		words, err := a.engine.Align(al.Path, text, pcm, a.clipOffsetCS()+int64(math.Round(a.alignOffset.Peek()*100)), a.threadsValue())
+		offset := a.clipOffsetCS() + int64(math.Round(a.alignOffset.Peek()*100))
+		var words []crispasr.AlignedWord
+		var err error
+		if isUltraAligner(al.Name) && a.ultraHead.Peek() != "" {
+			words, err = a.engine.AlignUltra(al.Path, a.ultraHead.Peek(), text, pcm, a.threadsValue())
+			// Ultra has no offset parameter: shift its times ourselves.
+			for i := range words {
+				words[i].T0 += offset
+				words[i].T1 += offset
+			}
+		} else {
+			words, err = a.engine.Align(al.Path, text, pcm, offset, a.threadsValue())
+		}
 		if err != nil {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			a.progress.Set(0)

@@ -52,6 +52,7 @@ type App struct {
 	fontPath     *ui.Signal[string]
 	fontFamilies *ui.Signal[[]ui.FontFamily]
 	alignerFiles map[string]bool
+	ultraHead    *ui.Signal[string]
 
 	// Media tools and video.
 	ffmpegPath       *ui.Signal[string]
@@ -205,6 +206,7 @@ func New() *App {
 		fontPath:         ui.NewSignal(p.FontPath),
 		fontFamilies:     newSliceSignal[ui.FontFamily](),
 		alignerFiles:     map[string]bool{},
+		ultraHead:        ui.NewSignal(""),
 		ffmpegPath:       ui.NewSignal(p.FFmpegPath),
 		ffprobePath:      ui.NewSignal(p.FFprobePath),
 		mediaToolsStatus: ui.NewSignal(""),

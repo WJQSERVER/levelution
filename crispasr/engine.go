@@ -3,6 +3,7 @@ package crispasr
 import (
 	"errors"
 	"fmt"
+	"math"
 	"sync"
 )
 
@@ -387,6 +388,46 @@ func (e *Engine) Enhance(pcm []float32) ([]float32, error) {
 		return pcm, fmt.Errorf("RNNoise unavailable (rc=%d)", rc)
 	}
 	return out, nil
+}
+
+// AlignUltra refines word boundaries with the experimental Ultra aligner: the
+// base aligner GGUF plus a separately converted local-head GGUF. It takes at
+// most 120 seconds of 16 kHz mono audio.
+func (e *Engine) AlignUltra(alignerModel, headModel, transcript string, pcm []float32, threads int) ([]AlignedWord, error) {
+	if e.lib == nil || e.lib.AlignWordsUltra == nil {
+		return nil, errors.New("Ultra alignment is not available in this library")
+	}
+	if alignerModel == "" || headModel == "" {
+		return nil, errors.New("Ultra alignment needs the base aligner and the local head")
+	}
+	if transcript == "" {
+		return nil, errors.New("empty transcript")
+	}
+	if len(pcm) == 0 || len(pcm) > 120*16000 {
+		return nil, errors.New("Ultra alignment takes at most 120 seconds of audio")
+	}
+	if threads <= 0 {
+		threads = 4
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r := e.lib.AlignWordsUltra(alignerModel, headModel, transcript, pcm, int32(len(pcm)), int32(threads))
+	if r == 0 {
+		return nil, errors.New("Ultra alignment failed")
+	}
+	defer e.lib.UltraResultFree(r)
+	n := e.lib.UltraResultNWords(r)
+	words := make([]AlignedWord, 0, n)
+	for i := int32(0); i < n; i++ {
+		start := e.lib.UltraResultWordStart(r, i)
+		end := e.lib.UltraResultWordEnd(r, i)
+		words = append(words, AlignedWord{
+			Text: e.lib.UltraResultWordText(r, i),
+			T0:   int64(math.Round(start / 10)), // milliseconds to centiseconds
+			T1:   int64(math.Round(end / 10)),
+		})
+	}
+	return words, nil
 }
 
 // FreeAlignerCache releases the process-wide aligner cache.

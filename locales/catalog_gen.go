@@ -575,6 +575,18 @@ func (msgs Messages) AlignOffset() string {
 	return Catalog.Format(msgs.locale, "alignOffset", nil)
 }
 
+// UltraHead says "Ultra 局部头"
+// in the language the app shows.
+func UltraHead() string {
+	return i18n.Say(func(l string) string { return In(l).UltraHead() })
+}
+
+// UltraHead says "Ultra 局部头"
+// in the language of msgs.
+func (msgs Messages) UltraHead() string {
+	return Catalog.Format(msgs.locale, "ultraHead", nil)
+}
+
 // MinSpeech says "最短语音（毫秒）"
 // in the language the app shows.
 func MinSpeech() string {

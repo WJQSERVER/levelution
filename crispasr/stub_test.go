@@ -165,6 +165,23 @@ int crispasr_enhance_audio_rnnoise(const float* in, int n, float* out, int cap) 
     return 0;
 }
 
+typedef struct { int n; const char* text[2]; double start[2], end[2]; } ultra_align_result;
+static ultra_align_result g_ultra;
+
+void* crispasr_align_words_ultra_abi(const char* base, const char* head, const char* txt,
+                                     const float* pcm, int n, int th) {
+    if (!base || !head || !txt || !pcm || n <= 0) return 0;
+    g_ultra.n = 2;
+    g_ultra.text[0] = "你"; g_ultra.start[0] = 100; g_ultra.end[0] = 420;
+    g_ultra.text[1] = "好"; g_ultra.start[1] = 420; g_ultra.end[1] = 700;
+    return &g_ultra;
+}
+int crispasr_ultra_align_result_n_words(const ultra_align_result* r) { return r->n; }
+const char* crispasr_ultra_align_result_word_text(const ultra_align_result* r, int i) { return r->text[i]; }
+double crispasr_ultra_align_result_word_start_ms(const ultra_align_result* r, int i) { return r->start[i]; }
+double crispasr_ultra_align_result_word_end_ms(const ultra_align_result* r, int i) { return r->end[i]; }
+void crispasr_ultra_align_result_free(ultra_align_result* r) { (void)r; }
+
 /* Symbols the binding resolves but this test does not call. */
 int crispasr_session_open(const char* p, int t) { (void)p; (void)t; return 0; }
 int crispasr_session_open_explicit(const char* p, const char* b, int t) { (void)p; (void)b; (void)t; return 0; }
@@ -261,6 +278,17 @@ func TestStubEndToEnd(t *testing.T) {
 	if err := eng.SetAutochunk(true, 30); err != nil {
 		t.Error(err)
 	}
+	uw, err := eng.AlignUltra("ultra-f16.gguf", "head.gguf", "你好", pcm, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(uw) != 2 || uw[0].T0 != 10 || uw[0].T1 != 42 || uw[1].T1 != 70 {
+		t.Errorf("ultra words = %+v", uw)
+	}
+	if _, err := eng.AlignUltra("a.gguf", "h.gguf", "x", make([]float32, 120*16000+1), 4); err == nil {
+		t.Error("Ultra alignment accepted more than 120 seconds")
+	}
+
 	denoised, err := eng.Enhance([]float32{1, -0.5})
 	if err != nil {
 		t.Fatal(err)

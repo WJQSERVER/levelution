@@ -45,6 +45,7 @@
   "hotwordsHint": "人名、术语，用逗号分隔",
   "autoChunk": "自动切块",
   "alignOffset": "对齐偏移（秒）",
+  "ultraHead": "Ultra 局部头",
   "minSpeech": "最短语音（毫秒）",
   "minSilence": "最短静音（毫秒）",
   "speechPad": "语音边距（毫秒）",
