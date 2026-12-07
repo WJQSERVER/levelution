@@ -431,6 +431,17 @@ func TestDecodeOptions(t *testing.T) {
 	}
 }
 
+func TestClipIndexAt(t *testing.T) {
+	clips := []EditClip{{Duration: 10}, {Duration: 5}, {Duration: 8}}
+	starts, _ := layoutClips(clips)
+	cases := map[float64]int{0: 0, 9.9: 0, 10: 1, 14: 1, 15: 2, 22.9: 2, 23: -1, -1: -1}
+	for sec, want := range cases {
+		if got := clipIndexAt(starts, clips, sec); got != want {
+			t.Errorf("clipIndexAt(%v) = %d, want %d", sec, got, want)
+		}
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

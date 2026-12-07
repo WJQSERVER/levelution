@@ -288,10 +288,14 @@ func (a *App) pickWatermark() {
 }
 
 func (a *App) editPage() {
-	ui.Watch(func() int { return a.editSelected.Get() },
-		func(int, int) { a.syncEditFields() })
+	ui.Watch(func() int { return a.editSelected.Get() }, func(int, int) {
+		a.syncEditFields()
+		a.previewSelected()
+	})
 	scrollPage(func() {
 		ui.Text(locales.EditHeading()).Style(headingStyle)
+
+		a.previewView()
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Button(locales.AddClips()).OnClick(a.addClips)

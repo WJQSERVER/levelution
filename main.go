@@ -15,7 +15,10 @@ func main() {
 	mygo.App.WhenReady(func() {
 		// Start in the saved appearance before the window opens.
 		a.ApplyAppearance()
-		mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) { a.SaveNow() })
+		mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+			a.SaveNow()
+			a.ClosePreview()
+		})
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:     locales.AppTitle(),
 			Width:     1100,

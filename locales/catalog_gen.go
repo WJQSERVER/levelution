@@ -971,6 +971,66 @@ func (msgs Messages) ExportVideo() string {
 	return Catalog.Format(msgs.locale, "exportVideo", nil)
 }
 
+// Play says "播放"
+// in the language the app shows.
+func Play() string {
+	return i18n.Say(func(l string) string { return In(l).Play() })
+}
+
+// Play says "播放"
+// in the language of msgs.
+func (msgs Messages) Play() string {
+	return Catalog.Format(msgs.locale, "play", nil)
+}
+
+// Pause says "暂停"
+// in the language the app shows.
+func Pause() string {
+	return i18n.Say(func(l string) string { return In(l).Pause() })
+}
+
+// Pause says "暂停"
+// in the language of msgs.
+func (msgs Messages) Pause() string {
+	return Catalog.Format(msgs.locale, "pause", nil)
+}
+
+// Stop says "停止"
+// in the language the app shows.
+func Stop() string {
+	return i18n.Say(func(l string) string { return In(l).Stop() })
+}
+
+// Stop says "停止"
+// in the language of msgs.
+func (msgs Messages) Stop() string {
+	return Catalog.Format(msgs.locale, "stop", nil)
+}
+
+// Mute says "静音"
+// in the language the app shows.
+func Mute() string {
+	return i18n.Say(func(l string) string { return In(l).Mute() })
+}
+
+// Mute says "静音"
+// in the language of msgs.
+func (msgs Messages) Mute() string {
+	return Catalog.Format(msgs.locale, "mute", nil)
+}
+
+// NoPreview says "选择片段后可预览"
+// in the language the app shows.
+func NoPreview() string {
+	return i18n.Say(func(l string) string { return In(l).NoPreview() })
+}
+
+// NoPreview says "选择片段后可预览"
+// in the language of msgs.
+func (msgs Messages) NoPreview() string {
+	return Catalog.Format(msgs.locale, "noPreview", nil)
+}
+
 // ExportingVideo says "正在导出视频…"
 // in the language the app shows.
 func ExportingVideo() string {

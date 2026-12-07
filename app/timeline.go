@@ -304,8 +304,12 @@ func (a *App) timelinePointer(e ui.PointerEvent) {
 			a.seekTimeline(e.X)
 		}
 	case ui.PointerRelease:
+		wasSeek := a.dragMode == dragNone
 		a.scrubbing = false
 		a.dragMode = dragNone
+		if wasSeek {
+			a.syncPreviewToPlayhead()
+		}
 	}
 }
 

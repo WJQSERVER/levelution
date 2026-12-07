@@ -136,6 +136,11 @@ type App struct {
 	editCancel   context.CancelFunc
 	nextClipID   int
 
+	// Preview player for the edit timeline.
+	previewPlayer *ui.Signal[*ui.VideoPlayer]
+	previewPath   string
+	previewMuted  *ui.Signal[bool]
+
 	// Timeline.
 	timelineZoom *ui.Signal[float64]
 	playhead     *ui.Signal[float64]
@@ -282,6 +287,8 @@ func New() *App {
 		editRunning:      ui.NewSignal(false),
 		editProgress:     ui.NewSignal(0.0),
 		editStatus:       ui.NewSignal(""),
+		previewPlayer:    ui.NewSignal[*ui.VideoPlayer](nil),
+		previewMuted:     ui.NewSignal(false),
 		timelineZoom:     ui.NewSignal(40.0),
 		playhead:         ui.NewSignal(0.0),
 		waveRevision:     ui.NewSignal(0),
