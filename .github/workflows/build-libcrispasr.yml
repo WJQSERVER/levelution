@@ -122,8 +122,11 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_SHARED_LIBS=ON \
             -DGGML_VULKAN=ON \
-            -DGGML_BACKEND_DL=ON \
-            -DGGML_CPU_ALL_VARIANTS=ON \
+            # CPU_ALL_VARIANTS needs BACKEND_DL, but BACKEND_DL makes the CPU
+            # backend a runtime module and cohere_v2 links
+            # ggml_backend_is_cpu from it, so the shared library would not
+            # link (Windows) or load (Linux). Keep the single CPU backend
+            # until CrispASR fixes that dependency.
             -DGGML_OPENBLAS=ON \
             -DGGML_NATIVE=OFF \
             -DGGML_AVX2=ON \
@@ -147,9 +150,9 @@ jobs:
           # Per-backend CrispASR libs (parakeet, canary, voxtral, ...).
           find build-libs/src -maxdepth 1 -name 'lib*.so*' \( -type f -o -type l \) \
             ! -name 'libcrispasr*' -exec cp -P {} "$OUT/src/" \;
-          # ggml backend modules (ggml-vulkan, ggml-cpu-*, ggml-base, ggml-blas).
-          # With GGML_BACKEND_DL the plugins are written to build-libs/bin;
-          # without it they stay under build-libs/ggml/src.
+          # ggml backend modules (ggml-vulkan, ggml-cpu, ggml-base, ggml-blas).
+          # They live under build-libs/ggml/src, or in build-libs/bin when a
+          # future build turns GGML_BACKEND_DL on again.
           for d in build-libs/ggml/src build-libs/bin; do
             [ -d "$d" ] || continue
             find "$d" -maxdepth 1 -name 'libggml*.so*' \( -type f -o -type l \) \
@@ -224,8 +227,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release ^
             -DBUILD_SHARED_LIBS=ON ^
             -DGGML_VULKAN=ON ^
-            -DGGML_BACKEND_DL=ON ^
-            -DGGML_CPU_ALL_VARIANTS=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_AVX2=ON ^
             -DGGML_FMA=ON ^
@@ -254,8 +255,6 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DBUILD_SHARED_LIBS=ON `
             -DGGML_VULKAN=ON `
-            -DGGML_BACKEND_DL=ON `
-            -DGGML_CPU_ALL_VARIANTS=ON `
             -DGGML_NATIVE=OFF `
             -DGGML_AVX2=ON `
             -DGGML_FMA=ON `
