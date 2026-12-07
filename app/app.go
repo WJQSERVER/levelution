@@ -49,6 +49,8 @@ type App struct {
 	advancedOpen *ui.Signal[bool]
 	fontChoice   *ui.Signal[string]
 	fontPath     *ui.Signal[string]
+	fontFamilies *ui.Signal[[]ui.FontFamily]
+	alignerFiles map[string]bool
 
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
@@ -111,8 +113,10 @@ func New() *App {
 		appearance:       ui.NewSignal(appearanceLabel(p.Appearance)),
 		denoise:          ui.NewSignal(p.Denoise),
 		advancedOpen:     ui.NewSignal(false),
-		fontChoice:       ui.NewSignal(fontLabel(p.FontChoice)),
+		fontChoice:       ui.NewSignal(fontFamilyLabel(p.FontFamily)),
 		fontPath:         ui.NewSignal(p.FontPath),
+		fontFamilies:     newSliceSignal[ui.FontFamily](),
+		alignerFiles:     map[string]bool{},
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),
@@ -162,9 +166,18 @@ func New() *App {
 		a.quantTarget.Set(ts[0].Label)
 	}
 	// A saved custom font is registered before the window opens.
-	if fontCode(p.FontChoice) == "custom" && p.FontPath != "" {
+	if p.FontFamily == customFontFamily && p.FontPath != "" {
 		if err := registerFont(p.FontPath); err != nil {
-			a.fontChoice.Set(fontLabel("system"))
+			a.fontChoice.Set(fontFamilyLabel(""))
+		}
+	}
+	if a.engine != nil {
+		// Known aligner files, so a wav2vec2 aligner whose name does not
+		// say "align" is still treated as one.
+		for _, key := range []string{"qwen3-forced-aligner", "wav2vec2-aligner-ja"} {
+			if entry, ok := a.engine.Lib().Lookup(key); ok {
+				a.alignerFiles[entry.Filename] = true
+			}
 		}
 	}
 	a.scanModels()
@@ -217,7 +230,7 @@ func (a *App) threadsValue() int {
 func (a *App) modelOptions() []string {
 	var out []string
 	for _, m := range a.models.Peek() {
-		if isAligner(m) || isVADFile(m.Name) {
+		if a.isAligner(m) || isVADFile(m.Name) {
 			continue
 		}
 		out = append(out, m.Name)
@@ -232,14 +245,20 @@ func (a *App) modelOptions() []string {
 func (a *App) alignerOptions() []string {
 	out := []string{""}
 	for _, m := range a.models.Peek() {
-		if isAligner(m) && !isVADFile(m.Name) {
+		if a.isAligner(m) && !isVADFile(m.Name) {
 			out = append(out, m.Name)
 		}
 	}
 	return out
 }
 
-func isAligner(m ModelFile) bool {
+func (a *App) isAligner(m ModelFile) bool {
+	if a.alignerFiles[m.Name] {
+		return true
+	}
+	if isVADFile(m.Name) {
+		return false
+	}
 	n := strings.ToLower(m.Name)
 	return strings.Contains(n, "aligner") || strings.Contains(n, "align")
 }
@@ -294,7 +313,7 @@ func (a *App) scanModels() {
 	// Seed the selects with a Qwen3 model and an aligner when they are empty.
 	if a.modelName.Peek() == "" {
 		for _, m := range list {
-			if isAligner(m) || isVADFile(m.Name) {
+			if a.isAligner(m) || isVADFile(m.Name) {
 				continue
 			}
 			if m.Backend == "qwen3" || strings.Contains(strings.ToLower(m.Name), "qwen3") {
@@ -305,7 +324,7 @@ func (a *App) scanModels() {
 	}
 	if a.alignerName.Peek() == "" {
 		for _, m := range list {
-			if isAligner(m) && !isVADFile(m.Name) {
+			if a.isAligner(m) && !isVADFile(m.Name) {
 				a.alignerName.Set(m.Name)
 				break
 			}

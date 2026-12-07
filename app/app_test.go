@@ -75,14 +75,11 @@ func TestExportFallsBackToWords(t *testing.T) {
 	}
 }
 
-func TestFontChoices(t *testing.T) {
-	for _, code := range []string{"system", "mono", "custom"} {
-		if got := fontCode(fontLabel(code)); got != code {
-			t.Errorf("fontCode(fontLabel(%q)) = %q", code, got)
+func TestFontFamilies(t *testing.T) {
+	for _, family := range []string{"", "monospace", "Inter"} {
+		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {
+			t.Errorf("fontFamilyOf(fontFamilyLabel(%q)) = %q", family, got)
 		}
-	}
-	if got := fontCode("nonsense"); got != "system" {
-		t.Errorf("unknown label maps to %q, want system", got)
 	}
 }
 

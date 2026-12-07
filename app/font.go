@@ -17,52 +17,49 @@ const customFontFamily = "LevelutionCustom"
 // customFontData keeps the registered font's bytes alive as long as the app.
 var customFontData []byte
 
-type fontChoice struct{ Code, Label string }
-
-func fontChoices() []fontChoice {
-	return []fontChoice{
-		{"system", locales.FontSystem()},
-		{"mono", locales.FontMono()},
-		{"custom", locales.FontCustom()},
+// fontFamilyLabel names a font family for the combobox.
+func fontFamilyLabel(family string) string {
+	switch family {
+	case "":
+		return locales.FontSystem()
+	case "monospace":
+		return locales.FontMono()
 	}
+	return family
 }
 
-func fontOptions() []string {
-	cs := fontChoices()
-	out := make([]string, len(cs))
-	for i, c := range cs {
-		out[i] = c.Label
+// fontFamilyOf maps the combobox value back to a font family, "" for the
+// theme's own.
+func fontFamilyOf(label string) string {
+	switch label {
+	case locales.FontSystem():
+		return ""
+	case locales.FontMono():
+		return "monospace"
+	}
+	return label
+}
+
+// fontFamily is what the root element sets, "" for the theme's own font.
+func (a *App) fontFamily() string { return fontFamilyOf(a.fontChoice.Peek()) }
+
+// fontOptions lists the default choices and every family the text system
+// has, loaded in the background by loadFontFamilies.
+func (a *App) fontOptions() []string {
+	out := []string{locales.FontSystem(), locales.FontMono()}
+	for _, f := range a.fontFamilies.Peek() {
+		if f.Name == "" || f.Name == "monospace" {
+			continue
+		}
+		out = append(out, f.Name)
 	}
 	return out
 }
 
-func fontCode(label string) string {
-	for _, c := range fontChoices() {
-		if c.Label == label {
-			return c.Code
-		}
-	}
-	return "system"
-}
-
-func fontLabel(code string) string {
-	for _, c := range fontChoices() {
-		if c.Code == code {
-			return c.Label
-		}
-	}
-	return fontChoices()[0].Label
-}
-
-// fontFamily is what the root element sets, "" for the theme's own font.
-func (a *App) fontFamily() string {
-	switch fontCode(a.fontChoice.Peek()) {
-	case "mono":
-		return "monospace"
-	case "custom":
-		return customFontFamily
-	}
-	return ""
+// loadFontFamilies asks the system for its fonts off the main thread: the
+// first call can take a while with many fonts installed.
+func (a *App) loadFontFamilies() {
+	go func() { a.fontFamilies.Set(ui.FontFamilies()) }()
 }
 
 // registerFont loads a font file and registers it with the UI.
@@ -97,7 +94,8 @@ func (a *App) pickFont() {
 				return
 			}
 			a.fontPath.Set(paths[0])
-			a.fontChoice.Set(fontLabel("custom"))
+			a.fontChoice.Set(customFontFamily)
+			a.fontFamilies.Set(ui.FontFamilies())
 		})
 	}()
 }

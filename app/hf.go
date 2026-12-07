@@ -31,6 +31,9 @@ func (a *App) quantTargets() []quantTarget {
 	if entry, ok := lib.Lookup("qwen3-forced-aligner"); ok {
 		out = append(out, quantTarget{Label: "Qwen3 对齐器", URL: entry.URL})
 	}
+	if entry, ok := lib.Lookup("wav2vec2-aligner-ja"); ok {
+		out = append(out, quantTarget{Label: "Wav2Vec2 (ja)", URL: entry.URL})
+	}
 	return out
 }
 

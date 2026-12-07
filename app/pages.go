@@ -75,7 +75,7 @@ func (a *App) modelsPage() {
 							ui.Text(formatSize(m.Size))
 						}
 					}).OnActivate(func(m ModelFile) {
-					if isAligner(m) {
+					if a.isAligner(m) {
 						a.alignerName.Set(m.Name)
 					} else {
 						a.modelName.Set(m.Name)
@@ -87,6 +87,7 @@ func (a *App) modelsPage() {
 }
 
 func (a *App) settingsPage() {
+	a.loadFontFamilies()
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Text(locales.SettingsHeading()).Style(headingStyle)
 
@@ -99,9 +100,8 @@ func (a *App) settingsPage() {
 		})
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.Font())
-			ui.Select(a.fontChoice, fontOptions()).Style(s.Width(160))
-			ui.Button(locales.ChooseFile()).OnClick(a.pickFont).
-				Disabled(func() bool { return fontCode(a.fontChoice.Get()) != "custom" })
+			ui.Combobox(a.fontChoice, a.fontOptions).Style(s.Width(220))
+			ui.Button(locales.ChooseFile()).OnClick(a.pickFont)
 			ui.Text(a.fontPath).Style(mutedStyle)
 		})
 		ui.Row().Style(rowStyle).Children(func() {

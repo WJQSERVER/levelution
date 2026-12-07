@@ -28,7 +28,7 @@ type prefs struct {
 	Denoise        bool    `json:"denoise"`
 
 	Appearance string `json:"appearance"`  // system | light | dark
-	FontChoice string `json:"font_choice"` // system | mono | custom
+	FontFamily string `json:"font_family"` // "" is the system font
 	FontPath   string `json:"font_path"`
 }
 
@@ -46,7 +46,6 @@ func defaultPrefs() prefs {
 		VADSpeechPad:   30,
 		AutoChunk:      true,
 		Appearance:     "system",
-		FontChoice:     "system",
 	}
 }
 
@@ -134,7 +133,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 			AlignOffsetSec: a.alignOffset.Get(),
 			Denoise:        a.denoise.Get(),
 			Appearance:     appearanceCode(a.appearance.Get()),
-			FontChoice:     fontCode(a.fontChoice.Get()),
+			FontFamily:     fontFamilyOf(a.fontChoice.Get()),
 			FontPath:       a.fontPath.Get(),
 		}
 		return p
@@ -156,7 +155,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 		AlignOffsetSec: a.alignOffset.Peek(),
 		Denoise:        a.denoise.Peek(),
 		Appearance:     appearanceCode(a.appearance.Peek()),
-		FontChoice:     fontCode(a.fontChoice.Peek()),
+		FontFamily:     fontFamilyOf(a.fontChoice.Peek()),
 		FontPath:       a.fontPath.Peek(),
 	}
 }
