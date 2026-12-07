@@ -33,7 +33,7 @@ on:
 env:
   # Pinned CrispASR revision. Bump deliberately; the dispatch input can
   # override it for a one-off build without editing this file.
-  CRISPASR_REF: v0.8.57
+  CRISPASR_REF: v0.8.56
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: '2G'
 
@@ -122,11 +122,8 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_SHARED_LIBS=ON \
             -DGGML_VULKAN=ON \
-            # CPU_ALL_VARIANTS needs BACKEND_DL, but BACKEND_DL makes the CPU
-            # backend a runtime module and cohere_v2 links
-            # ggml_backend_is_cpu from it, so the shared library would not
-            # link (Windows) or load (Linux). Keep the single CPU backend
-            # until CrispASR fixes that dependency.
+            -DGGML_BACKEND_DL=ON \
+            -DGGML_CPU_ALL_VARIANTS=ON \
             -DGGML_OPENBLAS=ON \
             -DGGML_NATIVE=OFF \
             -DGGML_AVX2=ON \
@@ -227,6 +224,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release ^
             -DBUILD_SHARED_LIBS=ON ^
             -DGGML_VULKAN=ON ^
+            -DGGML_BACKEND_DL=ON ^
+            -DGGML_CPU_ALL_VARIANTS=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_AVX2=ON ^
             -DGGML_FMA=ON ^
@@ -255,6 +254,8 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DBUILD_SHARED_LIBS=ON `
             -DGGML_VULKAN=ON `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU_ALL_VARIANTS=ON `
             -DGGML_NATIVE=OFF `
             -DGGML_AVX2=ON `
             -DGGML_FMA=ON `

@@ -47,10 +47,13 @@ func (a *App) quantTargets() []quantTarget {
 			out = append(out, quantTarget{Label: "Wav2Vec2 (ja)", URL: entry.URL})
 		}
 	}
-	out = append(out,
-		quantTarget{Label: "Cohere 2", Repo: "cstr/cohere-transcribe-2.0-GGUF"},
-		quantTarget{Label: "Cohere 2 Nano", Repo: "cstr/cohere-transcribe-2.0-nano-GGUF"},
-	)
+	// Cohere 2 needs the cohere_v2 runtime (CrispASR v0.8.57+).
+	if a.backends["cohere_v2"] {
+		out = append(out,
+			quantTarget{Label: "Cohere 2", Repo: "cstr/cohere-transcribe-2.0-GGUF"},
+			quantTarget{Label: "Cohere 2 Nano", Repo: "cstr/cohere-transcribe-2.0-nano-GGUF"},
+		)
+	}
 	return out
 }
 

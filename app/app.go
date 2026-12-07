@@ -91,6 +91,7 @@ type App struct {
 	quantStatus  *ui.Signal[string]
 	hfMu         sync.Mutex
 	hfCache      map[string][]models.HFFile
+	backends     map[string]bool // backends the loaded library supports
 
 	saveMu    sync.Mutex
 	saveTimer *time.Timer
@@ -147,6 +148,7 @@ func New() *App {
 		quantChoices:     newSliceSignal[models.QuantChoice](),
 		quantStatus:      ui.NewSignal(""),
 		hfCache:          map[string][]models.HFFile{},
+		backends:         map[string]bool{},
 	}
 
 	lib, path, err := crispasr.LoadDefault()
@@ -155,6 +157,9 @@ func New() *App {
 	} else {
 		a.libPath = path
 		a.engine = crispasr.NewEngine(lib)
+		for _, b := range lib.AvailableBackends() {
+			a.backends[b] = true
+		}
 		if dir := lib.ModelCacheDir(""); dir != "" {
 			a.modelDir.Set(dir)
 		}
