@@ -73,6 +73,19 @@ go vet ./...
 小型的 `libcrispasr` 桩库，端到端验证 purego 的字符串、切片、整数、浮点返回
 和结构体指针传参；没有 C 编译器时自动跳过。
 
+## 发布
+
+`.github/workflows/release.yml` 在 `v*` tag（或手动触发）时运行：
+
+1. 调用 `build-libcrispasr.yml` 构建 Vulkan 版共享库（Linux amd64/glibc、Windows amd64）
+2. 在 Linux 与 Windows 上分别把库放进 `resources/` 并执行 `go tool mygo build`
+3. 把两个平台的全部产物附加到对应的 GitHub Release
+
+- Linux：`.tar.gz`、`.deb`、`.rpm`、`PKGBUILD`、`install.sh`
+- Windows：可执行文件目录、NSIS 安装包 `levelution-setup-<version>-amd64.exe`
+
+Windows 安装包由 MyGo 内置的 NSIS 流程生成；不需要安装器的用户可以直接使用便携版目录。版本号来自 `mygo.json`，发布时 tag 应与之一致。
+
 ## i18n
 
 `locales/zh-Hans.json` 是源语言目录。新增语言时放入同目录的

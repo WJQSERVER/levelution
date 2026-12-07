@@ -1,0 +1,135 @@
+name: Release
+
+# Builds the CrispASR shared library (Vulkan, every CPU variant) for
+# linux-x86_64, windows-x86_64 then packages the Levelution app for both, and
+# attaches everything to the GitHub release of a v* tag.
+#
+# The library build is the reusable workflow in build-libcrispasr.yml; its
+# artifacts land in this run and the app jobs consume them.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      crispasr_ref:
+        description: >-
+          CrispASR git ref to build. Leave empty to use the pinned
+          CRISPASR_REF of build-libcrispasr.yml.
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  # A release is never cancelled by a newer one.
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # create the release and upload its assets
+
+jobs:
+  libs:
+    name: libcrispasr
+    uses: ./.github/workflows/build-libcrispasr.yml
+    with:
+      crispasr_ref: ${{ inputs.crispasr_ref || '' }}
+
+  linux:
+    name: Levelution (linux-amd64)
+    needs: libs
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Fetch libcrispasr
+        uses: actions/download-artifact@v4
+        with:
+          name: libcrispasr-linux-x86_64-gcc-vulkan
+          path: /tmp/crispasr-lib
+
+      - name: Lay the library next to the app
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/crispasr-lib/x resources
+          tar -xzf /tmp/crispasr-lib/*.tar.gz -C /tmp/crispasr-lib/x
+          # The ggml backend modules are loaded from the executable's
+          # directory, so every library goes to the resources root.
+          cp -P /tmp/crispasr-lib/x/libcrispasr-*/lib/* resources/
+
+      - name: Build and package
+        run: go tool mygo build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: levelution-linux-amd64
+          path: build/linux-amd64/
+          if-no-files-found: error
+
+  windows:
+    name: Levelution (windows-amd64)
+    needs: libs
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Fetch libcrispasr
+        uses: actions/download-artifact@v4
+        with:
+          name: libcrispasr-windows-x86_64-msvc-vulkan
+          path: libs
+
+      - name: Lay the library next to the app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force resources | Out-Null
+          tar -xzf (Get-ChildItem libs\*.tar.gz | Select-Object -First 1).FullName -C libs
+          $src = Get-ChildItem libs -Directory -Filter 'libcrispasr-*' | Select-Object -First 1
+          # Runtime DLLs (crispasr, ggml, ggml-vulkan, ggml-cpu-*) all live
+          # beside the executable: ggml discovers its backend modules there.
+          Get-ChildItem "$($src.FullName)\bin\*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination resources\
+          Get-ChildItem "$($src.FullName)\ggml\bin\*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination resources\
+
+      - name: Ensure NSIS
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+
+      - name: Build and package
+        run: go tool mygo build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: levelution-windows-amd64
+          path: build/windows-amd64/
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Collect every artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Attach them to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**
+          fail_on_unmatched_files: true

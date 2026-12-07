@@ -13,8 +13,13 @@ name: Build libcrispasr (Vulkan)
 # the GitHub release.
 
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      crispasr_ref:
+        description: CrispASR git ref to build
+        required: false
+        default: ''
+        type: string
   workflow_dispatch:
     inputs:
       crispasr_ref:
@@ -31,14 +36,6 @@ env:
   CRISPASR_REF: v0.8.57
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: '2G'
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a build that is already running.
-  cancel-in-progress: false
-
-permissions:
-  contents: write   # attach artifacts to a release on tag pushes
 
 jobs:
   build:
@@ -322,9 +319,3 @@ jobs:
           path: release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz
           if-no-files-found: error
 
-      - name: Attach libcrispasr-${{ matrix.name }}-vulkan.tar.gz to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz
-          fail_on_unmatched_files: true
