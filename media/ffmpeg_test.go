@@ -2,6 +2,9 @@ package media
 
 import (
 	"context"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,5 +182,72 @@ func TestConcatCancel(t *testing.T) {
 	err := tool.Concat(ctx, []ClipSpec{{Path: video}}, filepath.Join(dir, "x.mp4"), ConcatOptions{})
 	if err == nil {
 		t.Error("concatenating with a cancelled context did not fail")
+	}
+}
+
+func TestConcatWatermark(t *testing.T) {
+	tool := requireFFmpeg(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	// A blue clip with sound.
+	video := filepath.Join(dir, "blue.mp4")
+	cmd := exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "color=c=blue:s=320x240:r=10:d=2",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", video)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("making the video: %v: %s", err, msg)
+	}
+
+	// A red 32x32 logo.
+	logo := filepath.Join(dir, "logo.png")
+	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))
+	for y := 0; y < 32; y++ {
+		for x := 0; x < 32; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: 255, A: 255})
+		}
+	}
+	f, err := os.Create(logo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	out := filepath.Join(dir, "watermarked.mp4")
+	err = tool.Concat(ctx, []ClipSpec{{Path: video}}, out, ConcatOptions{
+		Watermark: &WatermarkSpec{ImagePath: logo, Position: "bottom-right", Margin: 0, Opacity: 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Look at one frame: the corner is red, the rest stays blue.
+	frame := filepath.Join(dir, "frame.png")
+	cmd = exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-ss", "1", "-i", out, "-frames:v", "1", frame)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("extracting a frame: %v: %s", err, msg)
+	}
+	f, err = os.Open(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, err := png.Decode(f)
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := im.Bounds()
+	r, g, bl, _ := im.At(b.Dx()-16, b.Dy()-16).RGBA()
+	if r>>8 < 150 || g>>8 > 100 || bl>>8 > 100 {
+		t.Errorf("corner pixel = %d,%d,%d, want red", r>>8, g>>8, bl>>8)
+	}
+	r, g, bl, _ = im.At(8, 8).RGBA()
+	if bl>>8 < 150 || r>>8 > 100 {
+		t.Errorf("top-left pixel = %d,%d,%d, want blue", r>>8, g>>8, bl>>8)
 	}
 }

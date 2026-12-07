@@ -19,13 +19,42 @@ type ClipSpec struct {
 	Out  time.Duration
 }
 
+// WatermarkSpec overlays an image on every rendered frame, as an MLT
+// watermark filter does: it is burned in while the clips are encoded.
+type WatermarkSpec struct {
+	ImagePath string
+	Position  string  // top-left, top-right, bottom-left, bottom-right (default) or center
+	Margin    int     // DIPs from the edges
+	Opacity   float64 // 0 or 1 is opaque
+}
+
+// overlayPosition is the overlay filter's x:y expression.
+func overlayPosition(pos string, margin int) string {
+	if margin < 0 {
+		margin = 0
+	}
+	switch pos {
+	case "top-left":
+		return fmt.Sprintf("%d:%d", margin, margin)
+	case "top-right":
+		return fmt.Sprintf("W-w-%d:%d", margin, margin)
+	case "bottom-left":
+		return fmt.Sprintf("%d:H-h-%d", margin, margin)
+	case "center":
+		return "(W-w)/2:(H-h)/2"
+	default:
+		return fmt.Sprintf("W-w-%d:H-h-%d", margin, margin)
+	}
+}
+
 // ConcatOptions configures a concatenation.
 type ConcatOptions struct {
-	Width    int // 0 takes the first video's size (or 1280x720)
-	Height   int
-	FPS      int // 0 uses 30
-	CRF      int // 0 uses 20
-	Progress ProgressFunc
+	Width     int // 0 takes the first video's size (or 1280x720)
+	Height    int
+	FPS       int // 0 uses 30
+	CRF       int // 0 uses 20
+	Watermark *WatermarkSpec
+	Progress  ProgressFunc
 }
 
 // Concat joins clips into one MP4: each is trimmed, scaled and letterboxed to
@@ -94,7 +123,7 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 		}
 		out := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
-		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, crf,
+		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, crf, opts.Watermark,
 			func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
@@ -126,9 +155,10 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 	return nil
 }
 
-// normalizePart re-encodes one clip to the common format of the concat.
+// normalizePart re-encodes one clip to the common format of the concat, with
+// the watermark burned in when one is set.
 func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time.Duration,
-	out string, width, height, fps, crf int, progress ProgressFunc) error {
+	out string, width, height, fps, crf int, wm *WatermarkSpec, progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
 	if c.In > 0 {
 		args = append(args, "-ss", formatSeconds(c.In))
@@ -138,35 +168,54 @@ func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time
 	// A clip without a picture gets a black one, and one without sound gets
 	// silence, so every part has both streams.
 	nextInput := 1
-	videoInput := "0:v:0"
-	audioInput := "0:a:0"
+	videoIdx, audioIdx := 0, 0
 	if !info.HasVideo {
 		args = append(args, "-f", "lavfi", "-i",
 			fmt.Sprintf("color=c=black:s=%dx%d:r=%d", width, height, fps))
-		videoInput = fmt.Sprintf("%d:v:0", nextInput)
+		videoIdx = nextInput
 		nextInput++
 	}
 	if !info.HasAudio {
 		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
-		audioInput = fmt.Sprintf("%d:a:0", nextInput)
+		audioIdx = nextInput
+		nextInput++
+	}
+	wmIdx := -1
+	if wm != nil && wm.ImagePath != "" {
+		// -loop 1 repeats the still image over the whole clip.
+		args = append(args, "-loop", "1", "-i", wm.ImagePath)
+		wmIdx = nextInput
 		nextInput++
 	}
 	if dur > 0 {
 		args = append(args, "-t", formatSeconds(dur))
 	}
 
-	args = append(args, "-map", videoInput, "-map", audioInput)
+	scale := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p",
+		width, height, width, height, fps)
+	if wmIdx >= 0 {
+		opacity := wm.Opacity
+		if opacity <= 0 {
+			opacity = 1
+		}
+		var fc strings.Builder
+		fmt.Fprintf(&fc, "[%d:v]%s[base];", videoIdx, scale)
+		fmt.Fprintf(&fc, "[%d:v]format=rgba,colorchannelmixer=aa=%.3f[wm];", wmIdx, opacity)
+		fmt.Fprintf(&fc, "[base][wm]overlay=%s[vout]", overlayPosition(wm.Position, wm.Margin))
+		args = append(args, "-filter_complex", fc.String(), "-map", "[vout]")
+	} else {
+		if info.HasVideo {
+			args = append(args, "-vf", scale)
+		} else {
+			args = append(args, "-pix_fmt", "yuv420p")
+		}
+		args = append(args, "-map", fmt.Sprintf("%d:v", videoIdx))
+	}
+	args = append(args, "-map", fmt.Sprintf("%d:a", audioIdx))
 	if dur <= 0 {
 		// An infinite synthetic stream needs a bound when the length is
 		// unknown.
 		args = append(args, "-shortest")
-	}
-	if info.HasVideo {
-		args = append(args, "-vf", fmt.Sprintf(
-			"scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p",
-			width, height, width, height, fps))
-	} else {
-		args = append(args, "-pix_fmt", "yuv420p")
 	}
 	args = append(args,
 		"-c:v", "libx264", "-crf", strconv.Itoa(crf), "-preset", "veryfast",
