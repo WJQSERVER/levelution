@@ -145,15 +145,16 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Flatten them
+        # Artifacts keep the paths they were uploaded with, which differ per
+        # job; release assets are flat names anyway.
+        run: |
+          mkdir -p release
+          find dist -type f -exec cp {} release/ \;
+          ls -lh release
+
       - name: Attach them to the release
         uses: softprops/action-gh-release@v2
         with:
-          # Archives and installers only: the loose binaries and libraries
-          # are inside them.
-          files: |
-            dist/*.tar.gz
-            dist/*.deb
-            dist/*.rpm
-            dist/*.zip
-            dist/*setup*.exe
+          files: release/*
           fail_on_unmatched_files: true
