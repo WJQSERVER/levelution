@@ -23,18 +23,31 @@ func resolve(env, exeDir, userDir string) string {
 	if env != "" {
 		return env
 	}
-	if exeDir != "" {
-		if _, err := os.Stat(filepath.Join(exeDir, "portable")); err == nil {
-			return filepath.Join(exeDir, "config")
-		}
-		if fi, err := os.Stat(filepath.Join(exeDir, "config")); err == nil && fi.IsDir() {
-			return filepath.Join(exeDir, "config")
-		}
+	if base, ok := portableBase(exeDir); ok {
+		return filepath.Join(base, "config")
 	}
 	if userDir != "" {
 		return filepath.Join(userDir, "levelution")
 	}
 	return "."
+}
+
+// Portable reports whether the app runs from a portable install - a
+// "portable" marker or a "config" directory beside the executable - and where
+// its files live.
+func Portable() (string, bool) { return portableBase(executableDir()) }
+
+func portableBase(exeDir string) (string, bool) {
+	if exeDir == "" {
+		return "", false
+	}
+	if _, err := os.Stat(filepath.Join(exeDir, "portable")); err == nil {
+		return exeDir, true
+	}
+	if fi, err := os.Stat(filepath.Join(exeDir, "config")); err == nil && fi.IsDir() {
+		return exeDir, true
+	}
+	return "", false
 }
 
 func executableDir() string {

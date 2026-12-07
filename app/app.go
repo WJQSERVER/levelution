@@ -16,6 +16,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"levelution/config"
 	"levelution/crispasr"
 	"levelution/locales"
 	"levelution/models"
@@ -301,6 +302,9 @@ func New() *App {
 		backends:         map[string]bool{},
 	}
 
+	// A portable install keeps everything, models included, inside its
+	// folder.
+	portableDir, portable := config.Portable()
 	lib, path, err := crispasr.LoadDefault()
 	if err != nil {
 		a.libErr = err
@@ -310,11 +314,17 @@ func New() *App {
 		for _, b := range lib.AvailableBackends() {
 			a.backends[b] = true
 		}
-		if dir := lib.ModelCacheDir(""); dir != "" {
+		cacheOverride := ""
+		if portable {
+			cacheOverride = filepath.Join(portableDir, "models")
+		}
+		if dir := lib.ModelCacheDir(cacheOverride); dir != "" {
 			a.modelDir.Set(dir)
 		}
 	}
-	if a.modelDir.Peek() == "" {
+	if portable {
+		a.modelDir.Set(filepath.Join(portableDir, "models"))
+	} else if a.modelDir.Peek() == "" {
 		a.modelDir.Set(defaultModelDir())
 	}
 	if ts := a.quantTargets(); len(ts) > 0 {

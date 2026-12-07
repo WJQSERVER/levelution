@@ -26,6 +26,19 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestPortableBase(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok := portableBase(dir); ok {
+		t.Error("a plain directory is portable")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "portable"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := portableBase(dir); !ok || got != dir {
+		t.Errorf("portableBase = %q, %v", got, ok)
+	}
+}
+
 func TestResolvePortable(t *testing.T) {
 	dir := t.TempDir()
 	// An existing config directory makes the install portable.
