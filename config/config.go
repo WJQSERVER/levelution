@@ -38,7 +38,9 @@ func resolve(env, exeDir, userDir string) string {
 func Portable() (string, bool) { return portableBase(executableDir()) }
 
 func portableBase(exeDir string) (string, bool) {
-	if exeDir == "" {
+	// A read-only install (Program Files, /usr/bin) is not portable even if
+	// a marker came along with it.
+	if exeDir == "" || !dirWritable(exeDir) {
 		return "", false
 	}
 	if _, err := os.Stat(filepath.Join(exeDir, "portable")); err == nil {
@@ -48,6 +50,18 @@ func portableBase(exeDir string) (string, bool) {
 		return exeDir, true
 	}
 	return "", false
+}
+
+// dirWritable reports whether the app may create its files in dir.
+func dirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".levelution-probe-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	f.Close()
+	os.Remove(name)
+	return true
 }
 
 func executableDir() string {

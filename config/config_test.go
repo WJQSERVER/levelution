@@ -39,6 +39,23 @@ func TestPortableBase(t *testing.T) {
 	}
 }
 
+func TestPortableBaseReadOnly(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "portable"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o755)
+	if _, ok := portableBase(dir); ok {
+		t.Error("a read-only directory was taken for a portable install")
+	}
+}
+
 func TestResolvePortable(t *testing.T) {
 	dir := t.TempDir()
 	// An existing config directory makes the install portable.
