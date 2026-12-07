@@ -51,6 +51,12 @@ func TestPortableBaseReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(dir, 0o755)
+	// Windows does not make a directory unwritable this way.
+	if f, err := os.CreateTemp(dir, "probe"); err == nil {
+		f.Close()
+		os.Remove(f.Name())
+		t.Skip("this platform does not enforce directory permissions")
+	}
 	if _, ok := portableBase(dir); ok {
 		t.Error("a read-only directory was taken for a portable install")
 	}
