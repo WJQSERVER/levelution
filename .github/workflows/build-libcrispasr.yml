@@ -6,7 +6,6 @@ name: Build libcrispasr (Vulkan)
 #   linux-x86_64-gcc        GCC/G++, GLIBC 2.35 (ubuntu-22.04)
 #   linux-x86_64-clang-23   LLVM clang-23, GLIBC 2.35
 #   windows-x86_64-msvc     MSVC
-#   windows-x86_64-clang-23 LLVM clang-23 (MSVC linker)
 #   windows-x86_64-mingw    MinGW-w64 GCC
 #
 # Each matrix leg uploads its own tarball, so one broken toolchain does not
@@ -32,7 +31,6 @@ env:
   CRISPASR_REF: v0.8.56
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: '2G'
-  LLVM_VERSION: '23.1.7'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -63,10 +61,6 @@ jobs:
             name: windows-x86_64-msvc
             family: windows
             compiler: msvc
-          - os: windows-latest
-            name: windows-x86_64-clang-23
-            family: windows
-            compiler: clang-23
           - os: windows-latest
             name: windows-x86_64-mingw
             family: windows
@@ -204,31 +198,6 @@ jobs:
           echo "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           echo "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
-      - name: Cache LLVM (Windows clang-23)
-        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
-        id: llvm-cache
-        uses: actions/cache@v4
-        with:
-          path: C:/Program Files/LLVM
-          key: ${{ runner.os }}-llvm-${{ env.LLVM_VERSION }}
-
-      - name: Install LLVM (Windows clang-23)
-        if: matrix.family == 'windows' && matrix.compiler == 'clang-23' && steps.llvm-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          # The 23.x Windows release is an MSI (the old -win64.exe is gone).
-          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${{ env.LLVM_VERSION }}/LLVM-${{ env.LLVM_VERSION }}-win64.msi"
-          $msi = Join-Path $PWD "llvm-installer.msi"
-          Invoke-WebRequest -Uri $url -OutFile $msi
-          Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait
-
-      - name: Expose LLVM (Windows clang-23)
-        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
-        shell: pwsh
-        run: |
-          echo "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          & "C:\Program Files\LLVM\bin\clang.exe" --version
-
       - name: Install MinGW-w64 (Windows mingw)
         if: matrix.family == 'windows' && matrix.compiler == 'mingw'
         shell: pwsh
@@ -270,40 +239,6 @@ jobs:
             -DCRISPASR_OPUS_FETCH=ON
           if errorlevel 1 exit /b 1
           cmake --build build-libs --config Release -j %NUMBER_OF_PROCESSORS% --target crispasr-lib
-          if errorlevel 1 exit /b 1
-
-      - name: Build crispasr-lib (Windows clang-23)
-        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
-        working-directory: crispasr
-        shell: cmd
-        run: |
-          for /f "tokens=*" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do set VSINSTALL=%%i
-          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
-          rem clang references __cpu_model from compiler-rt when ggml probes CPU
-          rem features, and the MSVC linker does not add that runtime itself.
-          rem Copy it somewhere without spaces and put it on the link line.
-          for /f "delims=" %%i in ('clang --print-runtime-dir') do set "CRT_DIR=%%i"
-          if not exist C:\crt mkdir C:\crt
-          copy /y "%CRT_DIR%\clang_rt.builtins-x86_64.lib" C:\crt\
-          cmake -S . -B build-libs -G Ninja ^
-            -DCMAKE_C_COMPILER=clang ^
-            -DCMAKE_CXX_COMPILER=clang++ ^
-            -DCMAKE_SHARED_LINKER_FLAGS="/LIBPATH:C:/crt clang_rt.builtins-x86_64.lib" ^
-            -DCMAKE_BUILD_TYPE=Release ^
-            -DBUILD_SHARED_LIBS=ON ^
-            -DGGML_VULKAN=ON ^
-            -DGGML_BACKEND_DL=ON ^
-            -DGGML_CPU_ALL_VARIANTS=ON ^
-            -DGGML_NATIVE=OFF ^
-            -DGGML_AVX2=ON ^
-            -DGGML_FMA=ON ^
-            -DGGML_F16C=ON ^
-            -DCRISPASR_BUILD_TESTS=OFF ^
-            -DCRISPASR_BUILD_EXAMPLES=OFF ^
-            -DCRISPASR_BUILD_SERVER=OFF ^
-            -DCRISPASR_OPUS_FETCH=ON
-          if errorlevel 1 exit /b 1
-          cmake --build build-libs -j %NUMBER_OF_PROCESSORS% --target crispasr-lib
           if errorlevel 1 exit /b 1
 
       - name: Build crispasr-lib (Windows MinGW)
