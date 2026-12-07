@@ -113,6 +113,18 @@ func (a *App) settingsPage() {
 		ui.Switch(a.flashAttn, locales.FlashAttention())
 		ui.Switch(a.denoise, locales.Denoise())
 
+		ui.Watch(func() string { return a.ffmpegPath.Get() + "\x00" + a.ffprobePath.Get() },
+			func(string, string) { a.refreshMediaTools() })
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.FfmpegPath())
+			ui.TextInput(a.ffmpegPath).Placeholder("ffmpeg").Style(s.Grow(1))
+		})
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.FfprobePath())
+			ui.TextInput(a.ffprobePath).Placeholder("ffprobe").Style(s.Grow(1))
+		})
+		ui.Text(a.mediaToolsStatus).Style(mutedStyle)
+
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.LibraryPath())
 			ui.Text(a.libPath).Style(mutedStyle)

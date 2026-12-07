@@ -83,6 +83,30 @@ func TestFontFamilies(t *testing.T) {
 	}
 }
 
+func TestOffsetSegments(t *testing.T) {
+	segs := []crispasr.Segment{{
+		T0: 10, T1: 20,
+		Words: []crispasr.Word{{T0: 10, T1: 15}},
+	}}
+	got := offsetSegments(segs, 100)
+	if got[0].T0 != 110 || got[0].T1 != 120 || got[0].Words[0].T0 != 110 || got[0].Words[0].T1 != 115 {
+		t.Errorf("offset segments = %+v", got)
+	}
+}
+
+func TestIsVideoFile(t *testing.T) {
+	for _, v := range []string{"a.mp4", "b.MKV", "c.webm", "d.mov"} {
+		if !isVideoFile(v) {
+			t.Errorf("%s is not a video", v)
+		}
+	}
+	for _, v := range []string{"a.wav", "b.mp3", "c.flac", "d.txt"} {
+		if isVideoFile(v) {
+			t.Errorf("%s is a video", v)
+		}
+	}
+}
+
 func TestFormatHelpers(t *testing.T) {
 	if got := formatTime(0); got != "00:00.00" {
 		t.Errorf("formatTime(0) = %q", got)

@@ -671,6 +671,162 @@ func (msgs Messages) AppearanceDark() string {
 	return Catalog.Format(msgs.locale, "appearanceDark", nil)
 }
 
+// MediaToolsMissing says "未找到 ffmpeg，视频功能不可用"
+// in the language the app shows.
+func MediaToolsMissing() string {
+	return i18n.Say(func(l string) string { return In(l).MediaToolsMissing() })
+}
+
+// MediaToolsMissing says "未找到 ffmpeg，视频功能不可用"
+// in the language of msgs.
+func (msgs Messages) MediaToolsMissing() string {
+	return Catalog.Format(msgs.locale, "mediaToolsMissing", nil)
+}
+
+// MediaToolsOK says "ffmpeg：{path}"
+// in the language the app shows.
+func MediaToolsOK(path string) string {
+	return i18n.Say(func(l string) string { return In(l).MediaToolsOK(path) })
+}
+
+// MediaToolsOK says "ffmpeg：{path}"
+// in the language of msgs.
+func (msgs Messages) MediaToolsOK(path string) string {
+	return Catalog.Format(msgs.locale, "mediaToolsOK", map[string]any{"path": path})
+}
+
+// ExtractingAudio says "正在提取音频…"
+// in the language the app shows.
+func ExtractingAudio() string {
+	return i18n.Say(func(l string) string { return In(l).ExtractingAudio() })
+}
+
+// ExtractingAudio says "正在提取音频…"
+// in the language of msgs.
+func (msgs Messages) ExtractingAudio() string {
+	return Catalog.Format(msgs.locale, "extractingAudio", nil)
+}
+
+// ClipStart says "片段起点（秒）"
+// in the language the app shows.
+func ClipStart() string {
+	return i18n.Say(func(l string) string { return In(l).ClipStart() })
+}
+
+// ClipStart says "片段起点（秒）"
+// in the language of msgs.
+func (msgs Messages) ClipStart() string {
+	return Catalog.Format(msgs.locale, "clipStart", nil)
+}
+
+// ClipEnd says "片段终点（秒）"
+// in the language the app shows.
+func ClipEnd() string {
+	return i18n.Say(func(l string) string { return In(l).ClipEnd() })
+}
+
+// ClipEnd says "片段终点（秒）"
+// in the language of msgs.
+func (msgs Messages) ClipEnd() string {
+	return Catalog.Format(msgs.locale, "clipEnd", nil)
+}
+
+// BurnSubtitles says "烧录字幕"
+// in the language the app shows.
+func BurnSubtitles() string {
+	return i18n.Say(func(l string) string { return In(l).BurnSubtitles() })
+}
+
+// BurnSubtitles says "烧录字幕"
+// in the language of msgs.
+func (msgs Messages) BurnSubtitles() string {
+	return Catalog.Format(msgs.locale, "burnSubtitles", nil)
+}
+
+// Cancel says "取消"
+// in the language the app shows.
+func Cancel() string {
+	return i18n.Say(func(l string) string { return In(l).Cancel() })
+}
+
+// Cancel says "取消"
+// in the language of msgs.
+func (msgs Messages) Cancel() string {
+	return Catalog.Format(msgs.locale, "cancel", nil)
+}
+
+// Canceled says "已取消"
+// in the language the app shows.
+func Canceled() string {
+	return i18n.Say(func(l string) string { return In(l).Canceled() })
+}
+
+// Canceled says "已取消"
+// in the language of msgs.
+func (msgs Messages) Canceled() string {
+	return Catalog.Format(msgs.locale, "canceled", nil)
+}
+
+// BurningSubtitles says "正在烧录字幕…"
+// in the language the app shows.
+func BurningSubtitles() string {
+	return i18n.Say(func(l string) string { return In(l).BurningSubtitles() })
+}
+
+// BurningSubtitles says "正在烧录字幕…"
+// in the language of msgs.
+func (msgs Messages) BurningSubtitles() string {
+	return Catalog.Format(msgs.locale, "burningSubtitles", nil)
+}
+
+// BurnDone says "字幕已烧录：{path}"
+// in the language the app shows.
+func BurnDone(path string) string {
+	return i18n.Say(func(l string) string { return In(l).BurnDone(path) })
+}
+
+// BurnDone says "字幕已烧录：{path}"
+// in the language of msgs.
+func (msgs Messages) BurnDone(path string) string {
+	return Catalog.Format(msgs.locale, "burnDone", map[string]any{"path": path})
+}
+
+// SelectVideoFirst says "请先选择视频文件"
+// in the language the app shows.
+func SelectVideoFirst() string {
+	return i18n.Say(func(l string) string { return In(l).SelectVideoFirst() })
+}
+
+// SelectVideoFirst says "请先选择视频文件"
+// in the language of msgs.
+func (msgs Messages) SelectVideoFirst() string {
+	return Catalog.Format(msgs.locale, "selectVideoFirst", nil)
+}
+
+// FfmpegPath says "ffmpeg 路径"
+// in the language the app shows.
+func FfmpegPath() string {
+	return i18n.Say(func(l string) string { return In(l).FfmpegPath() })
+}
+
+// FfmpegPath says "ffmpeg 路径"
+// in the language of msgs.
+func (msgs Messages) FfmpegPath() string {
+	return Catalog.Format(msgs.locale, "ffmpegPath", nil)
+}
+
+// FfprobePath says "ffprobe 路径"
+// in the language the app shows.
+func FfprobePath() string {
+	return i18n.Say(func(l string) string { return In(l).FfprobePath() })
+}
+
+// FfprobePath says "ffprobe 路径"
+// in the language of msgs.
+func (msgs Messages) FfprobePath() string {
+	return Catalog.Format(msgs.locale, "ffprobePath", nil)
+}
+
 // Font says "字体"
 // in the language the app shows.
 func Font() string {

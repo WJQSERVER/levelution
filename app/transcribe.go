@@ -65,6 +65,13 @@ func (a *App) transcribePage() {
 			ui.Button(locales.ChooseFile()).OnClick(a.pickMedia)
 		})
 		ui.Text(a.mediaInfo).Style(mutedStyle)
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.ClipStart())
+			ui.NumberInput(a.clipStart, 0, 36000, 1).Style(s.Width(110))
+			ui.Text(locales.ClipEnd())
+			ui.NumberInput(a.clipEnd, 0, 36000, 1).Style(s.Width(110))
+			ui.Textf("时长 %.1f s", a.mediaDuration)
+		})
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.Model())
@@ -122,6 +129,13 @@ func (a *App) transcribePage() {
 			ui.ProgressBar(func() float64 { return a.progress.Get() }).Style(s.Grow(1))
 		})
 		ui.Text(a.status).Style(mutedStyle)
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Button(locales.BurnSubtitles()).OnClick(a.burnSubtitles).Disabled(a.videoRunning)
+			ui.Show(func() bool { return a.videoRunning.Get() }, func() {
+				ui.Button(locales.Cancel()).OnClick(a.cancelBurn)
+			})
+			ui.ProgressBar(func() float64 { return a.videoProgress.Get() }).Style(s.Grow(1))
+		})
 
 		ui.Tabs(a.resultTab, locales.Segments(), locales.Words(), locales.TranscriptText())
 		ui.TabPanels(a.resultTab, a.segmentsPane, a.wordsPane, a.transcriptPane)
@@ -177,20 +191,25 @@ func (a *App) pickMedia() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Title: locales.AudioFile(),
-			Filters: []mygo.FileFilter{{
-				Name:       "Audio",
-				Extensions: []string{"wav", "wave", "mp3", "flac", "ogg", "oga"},
-			}},
+			Filters: []mygo.FileFilter{
+				{Name: "Audio", Extensions: []string{"wav", "wave", "mp3", "flac", "ogg", "oga"}},
+				{Name: "Video", Extensions: videoExts},
+			},
 		})
 		if err != nil || len(paths) == 0 {
 			return
 		}
 		a.mediaPath.Set(paths[0])
-		a.loadMedia(paths[0])
+		if isVideoFile(paths[0]) {
+			a.loadVideo(paths[0])
+		} else {
+			a.loadMedia(paths[0])
+		}
 	}()
 }
 
 func (a *App) loadMedia(path string) {
+	a.videoPath.Set("")
 	a.status.Set(locales.LoadingAudio())
 	go func() {
 		clip, err := audio.DecodeFile(path)
@@ -198,12 +217,7 @@ func (a *App) loadMedia(path string) {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			return
 		}
-		samples := audio.Resample(clip.Mono(), clip.SourceRate, audio.TargetRate)
-		if a.denoise.Peek() && a.engine != nil {
-			if filtered, err := a.engine.Enhance(samples); err == nil {
-				samples = filtered
-			}
-		}
+		samples := a.maybeDenoise(audio.Resample(clip.Mono(), clip.SourceRate, audio.TargetRate))
 		if len(samples) == 0 {
 			a.status.Set(locales.ErrorPrefix("empty audio"))
 			return
@@ -211,11 +225,7 @@ func (a *App) loadMedia(path string) {
 		a.setPCM(samples)
 		a.mediaInfo.Set(fmt.Sprintf("%s · %d Hz · %d ch · %.1f s",
 			filepath.Base(path), clip.SourceRate, clip.Channels, clip.Duration().Seconds()))
-		a.segments.Set(nil)
-		a.aligned.Set(nil)
-		a.transcript.Set("")
-		a.progress.Set(0)
-		a.status.Set(locales.StatusReady())
+		a.resetResults()
 	}()
 }
 
@@ -316,7 +326,11 @@ func (a *App) startTranscribe() {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			return
 		}
-		a.segments.Set(res.Segments)
+		segs := res.Segments
+		if off := a.clipOffsetCS(); off != 0 {
+			segs = offsetSegments(segs, off)
+		}
+		a.segments.Set(segs)
 		a.transcript.Set(res.Text())
 		a.aligned.Set(nil)
 		a.resultTab.Set(0)
@@ -369,7 +383,7 @@ func (a *App) startAlign() {
 	a.status.Set(locales.Running())
 	go func() {
 		defer a.running.Set(false)
-		words, err := a.engine.Align(al.Path, text, pcm, int64(math.Round(a.alignOffset.Peek()*100)), a.threadsValue())
+		words, err := a.engine.Align(al.Path, text, pcm, a.clipOffsetCS()+int64(math.Round(a.alignOffset.Peek()*100)), a.threadsValue())
 		if err != nil {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			a.progress.Set(0)
@@ -478,4 +492,18 @@ func toVTT(segs []crispasr.Segment, words []crispasr.AlignedWord) string {
 		fmt.Fprintf(&b, "%s --> %s\n%s\n\n", vttTime(c.T0), vttTime(c.T1), c.Text)
 	}
 	return b.String()
+}
+
+// offsetSegments shifts every timestamp by cs centiseconds, for a clip that
+// starts later in the source media.
+func offsetSegments(segs []crispasr.Segment, cs int64) []crispasr.Segment {
+	for i := range segs {
+		segs[i].T0 += cs
+		segs[i].T1 += cs
+		for j := range segs[i].Words {
+			segs[i].Words[j].T0 += cs
+			segs[i].Words[j].T1 += cs
+		}
+	}
+	return segs
 }

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,6 +52,19 @@ type App struct {
 	fontPath     *ui.Signal[string]
 	fontFamilies *ui.Signal[[]ui.FontFamily]
 	alignerFiles map[string]bool
+
+	// Media tools and video.
+	ffmpegPath       *ui.Signal[string]
+	ffprobePath      *ui.Signal[string]
+	mediaToolsStatus *ui.Signal[string]
+	videoPath        *ui.Signal[string]
+	mediaDuration    *ui.Signal[float64]
+	clipStart        *ui.Signal[float64]
+	clipEnd          *ui.Signal[float64]
+	videoProgress    *ui.Signal[float64]
+	videoRunning     *ui.Signal[bool]
+	burnCancelMu     sync.Mutex
+	burnCancel       context.CancelFunc
 
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
@@ -118,6 +132,15 @@ func New() *App {
 		fontPath:         ui.NewSignal(p.FontPath),
 		fontFamilies:     newSliceSignal[ui.FontFamily](),
 		alignerFiles:     map[string]bool{},
+		ffmpegPath:       ui.NewSignal(p.FFmpegPath),
+		ffprobePath:      ui.NewSignal(p.FFprobePath),
+		mediaToolsStatus: ui.NewSignal(""),
+		videoPath:        ui.NewSignal(""),
+		mediaDuration:    ui.NewSignal(0.0),
+		clipStart:        ui.NewSignal(0.0),
+		clipEnd:          ui.NewSignal(0.0),
+		videoProgress:    ui.NewSignal(0.0),
+		videoRunning:     ui.NewSignal(false),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),

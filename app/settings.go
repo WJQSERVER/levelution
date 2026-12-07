@@ -30,6 +30,9 @@ type prefs struct {
 	Appearance string `json:"appearance"`  // system | light | dark
 	FontFamily string `json:"font_family"` // "" is the system font
 	FontPath   string `json:"font_path"`
+
+	FFmpegPath  string `json:"ffmpeg_path"`
+	FFprobePath string `json:"ffprobe_path"`
 }
 
 func defaultPrefs() prefs {
@@ -135,6 +138,8 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 			Appearance:     appearanceCode(a.appearance.Get()),
 			FontFamily:     fontFamilyOf(a.fontChoice.Get()),
 			FontPath:       a.fontPath.Get(),
+			FFmpegPath:     a.ffmpegPath.Get(),
+			FFprobePath:    a.ffprobePath.Get(),
 		}
 		return p
 	}
@@ -157,5 +162,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 		Appearance:     appearanceCode(a.appearance.Peek()),
 		FontFamily:     fontFamilyOf(a.fontChoice.Peek()),
 		FontPath:       a.fontPath.Peek(),
+		FFmpegPath:     a.ffmpegPath.Peek(),
+		FFprobePath:    a.ffprobePath.Peek(),
 	}
 }

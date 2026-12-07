@@ -1,0 +1,234 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"levelution/audio"
+	"levelution/locales"
+	"levelution/media"
+)
+
+// videoExts are container extensions handed to ffmpeg.
+var videoExts = []string{"mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "ts"}
+
+func isVideoFile(path string) bool {
+	if audio.SupportedExt(path) {
+		return false
+	}
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+	for _, e := range videoExts {
+		if e == ext {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) mediaTool() media.Tool {
+	return media.Find(a.ffmpegPath.Peek(), a.ffprobePath.Peek())
+}
+
+// refreshMediaTools updates the ffmpeg status line.
+func (a *App) refreshMediaTools() {
+	tool := a.mediaTool()
+	if !tool.Available() {
+		a.mediaToolsStatus.Set(locales.MediaToolsMissing())
+		return
+	}
+	a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg))
+}
+
+// clipOffsetCS is where the transcribed clip starts in the source video.
+func (a *App) clipOffsetCS() int64 {
+	return int64(math.Round(a.clipStart.Peek() * 100))
+}
+
+// loadVideo extracts the chosen part of a video's audio and loads it.
+func (a *App) loadVideo(src string) {
+	tool := a.mediaTool()
+	if !tool.Available() {
+		a.status.Set(locales.ErrorPrefix(locales.MediaToolsMissing()))
+		return
+	}
+	a.videoPath.Set(src)
+	a.status.Set(locales.ExtractingAudio())
+	a.videoRunning.Set(true)
+	a.videoProgress.Set(0)
+	start := time.Duration(a.clipStart.Peek() * float64(time.Second))
+	end := time.Duration(a.clipEnd.Peek() * float64(time.Second))
+	go func() {
+		defer a.videoRunning.Set(false)
+		if info, err := tool.Probe(context.Background(), src); err == nil {
+			a.mediaDuration.Set(info.Duration.Seconds())
+		}
+		tmp, err := os.CreateTemp("", "levelution-*.wav")
+		if err != nil {
+			a.status.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		tmp.Close()
+		defer os.Remove(tmp.Name())
+		err = tool.ExtractAudio(context.Background(), src, tmp.Name(), media.ExtractOptions{
+			Start: start,
+			End:   end,
+			Progress: func(done, total time.Duration) {
+				if total > 0 {
+					a.videoProgress.Set(float64(done) / float64(total))
+				}
+			},
+		})
+		if err != nil {
+			a.status.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		a.videoProgress.Set(1)
+		a.loadDecodedMedia(tmp.Name(), src)
+	}()
+}
+
+// loadDecodedMedia decodes a PCM/audio file into the session input, showing
+// display as its name.
+func (a *App) loadDecodedMedia(path, display string) {
+	clip, err := audio.DecodeFile(path)
+	if err != nil {
+		a.status.Set(locales.ErrorPrefix(err.Error()))
+		return
+	}
+	samples := a.maybeDenoise(audio.Resample(clip.Mono(), clip.SourceRate, audio.TargetRate))
+	if len(samples) == 0 {
+		a.status.Set(locales.ErrorPrefix("empty audio"))
+		return
+	}
+	a.setPCM(samples)
+	a.mediaInfo.Set(fmt.Sprintf("%s · %.1f s", filepath.Base(display),
+		float64(len(samples))/audio.TargetRate))
+	a.resetResults()
+}
+
+// maybeDenoise filters the samples with RNNoise when the setting is on and the
+// library offers it.
+func (a *App) maybeDenoise(samples []float32) []float32 {
+	if !a.denoise.Peek() || a.engine == nil {
+		return samples
+	}
+	if filtered, err := a.engine.Enhance(samples); err == nil {
+		return filtered
+	}
+	return samples
+}
+
+// resetResults clears the transcript after new media is loaded.
+func (a *App) resetResults() {
+	a.segments.Set(nil)
+	a.aligned.Set(nil)
+	a.transcript.Set("")
+	a.progress.Set(0)
+	a.status.Set(locales.StatusReady())
+}
+
+// burnSubtitles renders the current transcript into the selected video.
+func (a *App) burnSubtitles() {
+	if a.videoRunning.Peek() {
+		return
+	}
+	src := a.videoPath.Peek()
+	if src == "" {
+		a.status.Set(locales.ErrorPrefix(locales.SelectVideoFirst()))
+		return
+	}
+	segs := a.segments.Peek()
+	if len(segs) == 0 {
+		a.status.Set(locales.ErrorPrefix(locales.NoResults()))
+		return
+	}
+	tool := a.mediaTool()
+	if !tool.Available() {
+		a.status.Set(locales.ErrorPrefix(locales.MediaToolsMissing()))
+		return
+	}
+	words := a.aligned.Peek()
+
+	go func() {
+		out, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Title: locales.BurnSubtitles(),
+			Filters: []mygo.FileFilter{
+				{Name: "MP4", Extensions: []string{"mp4"}},
+				{Name: "MKV", Extensions: []string{"mkv"}},
+			},
+		})
+		if err != nil || out == "" {
+			return
+		}
+		dir, err := os.MkdirTemp("", "levelution-subs-")
+		if err != nil {
+			a.status.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		defer os.RemoveAll(dir)
+		sub := filepath.Join(dir, "subs.srt")
+		if err := os.WriteFile(sub, []byte(toSRT(segs, words)), 0o644); err != nil {
+			a.status.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		a.burnCancelMu.Lock()
+		a.burnCancel = cancel
+		a.burnCancelMu.Unlock()
+		defer func() {
+			a.burnCancelMu.Lock()
+			a.burnCancel = nil
+			a.burnCancelMu.Unlock()
+			cancel()
+		}()
+
+		a.videoRunning.Set(true)
+		defer a.videoRunning.Set(false)
+		a.videoProgress.Set(0)
+		a.status.Set(locales.BurningSubtitles())
+
+		var duration time.Duration
+		if tool.ProbeAvailable() {
+			if info, err := tool.Probe(ctx, src); err == nil {
+				duration = info.Duration
+			}
+		}
+		err = tool.BurnSubtitles(ctx, src, sub, out, media.BurnOptions{
+			Duration: duration,
+			Progress: func(done, total time.Duration) {
+				if total > 0 {
+					a.videoProgress.Set(float64(done) / float64(total))
+				}
+			},
+		})
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				a.videoProgress.Set(0)
+				a.status.Set(locales.Canceled())
+				return
+			}
+			a.status.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		a.videoProgress.Set(1)
+		a.status.Set(locales.BurnDone(out))
+	}()
+}
+
+func (a *App) cancelBurn() {
+	a.burnCancelMu.Lock()
+	cancel := a.burnCancel
+	a.burnCancelMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
