@@ -251,6 +251,18 @@ func TestWmPositionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSeedFromPassword(t *testing.T) {
+	if seedFromPassword("") != 1 {
+		t.Error("empty password should use the default seed")
+	}
+	if seedFromPassword("abc") != seedFromPassword("abc") {
+		t.Error("the same password gave different seeds")
+	}
+	if seedFromPassword("abc") == seedFromPassword("abd") {
+		t.Error("different passwords gave the same seed")
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

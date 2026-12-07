@@ -1115,6 +1115,138 @@ func (msgs Messages) WmCenter() string {
 	return Catalog.Format(msgs.locale, "wmCenter", nil)
 }
 
+// BlindWatermark says "图片盲水印"
+// in the language the app shows.
+func BlindWatermark() string {
+	return i18n.Say(func(l string) string { return In(l).BlindWatermark() })
+}
+
+// BlindWatermark says "图片盲水印"
+// in the language of msgs.
+func (msgs Messages) BlindWatermark() string {
+	return Catalog.Format(msgs.locale, "blindWatermark", nil)
+}
+
+// ImageFile says "图片文件"
+// in the language the app shows.
+func ImageFile() string {
+	return i18n.Say(func(l string) string { return In(l).ImageFile() })
+}
+
+// ImageFile says "图片文件"
+// in the language of msgs.
+func (msgs Messages) ImageFile() string {
+	return Catalog.Format(msgs.locale, "imageFile", nil)
+}
+
+// WatermarkText says "水印文本"
+// in the language the app shows.
+func WatermarkText() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkText() })
+}
+
+// WatermarkText says "水印文本"
+// in the language of msgs.
+func (msgs Messages) WatermarkText() string {
+	return Catalog.Format(msgs.locale, "watermarkText", nil)
+}
+
+// Password says "密码"
+// in the language the app shows.
+func Password() string {
+	return i18n.Say(func(l string) string { return In(l).Password() })
+}
+
+// Password says "密码"
+// in the language of msgs.
+func (msgs Messages) Password() string {
+	return Catalog.Format(msgs.locale, "password", nil)
+}
+
+// EmbedWatermark says "嵌入"
+// in the language the app shows.
+func EmbedWatermark() string {
+	return i18n.Say(func(l string) string { return In(l).EmbedWatermark() })
+}
+
+// EmbedWatermark says "嵌入"
+// in the language of msgs.
+func (msgs Messages) EmbedWatermark() string {
+	return Catalog.Format(msgs.locale, "embedWatermark", nil)
+}
+
+// ExtractWatermark says "提取"
+// in the language the app shows.
+func ExtractWatermark() string {
+	return i18n.Say(func(l string) string { return In(l).ExtractWatermark() })
+}
+
+// ExtractWatermark says "提取"
+// in the language of msgs.
+func (msgs Messages) ExtractWatermark() string {
+	return Catalog.Format(msgs.locale, "extractWatermark", nil)
+}
+
+// WatermarkBits says "比特长度"
+// in the language the app shows.
+func WatermarkBits() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkBits() })
+}
+
+// WatermarkBits says "比特长度"
+// in the language of msgs.
+func (msgs Messages) WatermarkBits() string {
+	return Catalog.Format(msgs.locale, "watermarkBits", nil)
+}
+
+// ImageWmEmbedded says "已嵌入 {bits} bit：{path}"
+// in the language the app shows.
+func ImageWmEmbedded(bits string, path string) string {
+	return i18n.Say(func(l string) string { return In(l).ImageWmEmbedded(bits, path) })
+}
+
+// ImageWmEmbedded says "已嵌入 {bits} bit：{path}"
+// in the language of msgs.
+func (msgs Messages) ImageWmEmbedded(bits string, path string) string {
+	return Catalog.Format(msgs.locale, "imageWmEmbedded", map[string]any{"bits": bits, "path": path})
+}
+
+// ImageWmExtracted says "提取结果：{text}"
+// in the language the app shows.
+func ImageWmExtracted(text string) string {
+	return i18n.Say(func(l string) string { return In(l).ImageWmExtracted(text) })
+}
+
+// ImageWmExtracted says "提取结果：{text}"
+// in the language of msgs.
+func (msgs Messages) ImageWmExtracted(text string) string {
+	return Catalog.Format(msgs.locale, "imageWmExtracted", map[string]any{"text": text})
+}
+
+// WatermarkTextNeeded says "请先输入水印文本"
+// in the language the app shows.
+func WatermarkTextNeeded() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkTextNeeded() })
+}
+
+// WatermarkTextNeeded says "请先输入水印文本"
+// in the language of msgs.
+func (msgs Messages) WatermarkTextNeeded() string {
+	return Catalog.Format(msgs.locale, "watermarkTextNeeded", nil)
+}
+
+// WatermarkBitsNeeded says "请填写比特长度（嵌入时会自动记录）"
+// in the language the app shows.
+func WatermarkBitsNeeded() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkBitsNeeded() })
+}
+
+// WatermarkBitsNeeded says "请填写比特长度（嵌入时会自动记录）"
+// in the language of msgs.
+func (msgs Messages) WatermarkBitsNeeded() string {
+	return Catalog.Format(msgs.locale, "watermarkBitsNeeded", nil)
+}
+
 // FfprobePath says "ffprobe 路径"
 // in the language the app shows.
 func FfprobePath() string {

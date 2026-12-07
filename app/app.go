@@ -66,6 +66,15 @@ type App struct {
 	burnCancelMu     sync.Mutex
 	burnCancel       context.CancelFunc
 
+	// Blind image watermark.
+	iwOpen     *ui.Signal[bool]
+	iwImage    *ui.Signal[string]
+	iwText     *ui.Signal[string]
+	iwPassword *ui.Signal[string]
+	iwBitLen   *ui.Signal[float64]
+	iwStatus   *ui.Signal[string]
+	iwRunning  *ui.Signal[bool]
+
 	// Edit page.
 	wmOpen       *ui.Signal[bool]
 	wmOn         *ui.Signal[bool]
@@ -174,6 +183,13 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		iwOpen:           ui.NewSignal(false),
+		iwImage:          ui.NewSignal(""),
+		iwText:           ui.NewSignal(""),
+		iwPassword:       ui.NewSignal(""),
+		iwBitLen:         ui.NewSignal(0.0),
+		iwStatus:         ui.NewSignal(""),
+		iwRunning:        ui.NewSignal(false),
 		wmOpen:           ui.NewSignal(false),
 		wmOn:             ui.NewSignal(p.WatermarkOn),
 		wmPath:           ui.NewSignal(p.WatermarkPath),
@@ -487,11 +503,12 @@ func defaultModelDir() string {
 // --- styles ---------------------------------------------------------------
 
 var (
-	rootStyle    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	contentStyle = s.Of(s.Grow(1), s.Height(s.Fill))
-	pageStyle    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10))
-	rowStyle     = s.Of(s.Gap(8), s.Align(s.Center))
-	headingStyle = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
-	mutedStyle   = s.TextColor(s.Palette.TextMuted)
-	monoStyle    = s.Of(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	rootStyle       = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	contentStyle    = s.Of(s.Grow(1), s.Height(s.Fill))
+	pageStyle       = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10))
+	scrollPageStyle = s.Of(s.Width(s.Fill), s.Padding(16), s.Gap(10))
+	rowStyle        = s.Of(s.Gap(8), s.Align(s.Center))
+	headingStyle    = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
+	mutedStyle      = s.TextColor(s.Palette.TextMuted)
+	monoStyle       = s.Of(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 )

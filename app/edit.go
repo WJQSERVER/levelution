@@ -287,109 +287,113 @@ func (a *App) pickWatermark() {
 func (a *App) editPage() {
 	ui.Watch(func() int { return a.editSelected.Get() },
 		func(int, int) { a.syncEditFields() })
-	ui.Column().Style(pageStyle).Children(func() {
-		ui.Text(locales.EditHeading()).Style(headingStyle)
+	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(scrollPageStyle).Children(func() {
+			ui.Text(locales.EditHeading()).Style(headingStyle)
 
-		ui.Row().Style(rowStyle).Children(func() {
-			ui.Button(locales.AddClips()).OnClick(a.addClips)
-			ui.Button(locales.MoveUp()).OnClick(func() { a.moveClip(-1) }).Disabled(a.editRunning)
-			ui.Button(locales.MoveDown()).OnClick(func() { a.moveClip(1) }).Disabled(a.editRunning)
-			ui.Button(locales.RemoveClip()).OnClick(a.removeClip).Disabled(a.editRunning)
-		})
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Button(locales.AddClips()).OnClick(a.addClips)
+				ui.Button(locales.MoveUp()).OnClick(func() { a.moveClip(-1) }).Disabled(a.editRunning)
+				ui.Button(locales.MoveDown()).OnClick(func() { a.moveClip(1) }).Disabled(a.editRunning)
+				ui.Button(locales.RemoveClip()).OnClick(a.removeClip).Disabled(a.editRunning)
+			})
 
-		ui.Row().Style(rowStyle).Children(func() {
-			ui.Text(locales.Zoom())
-			ui.Slider(a.timelineZoom, 2, 200).Style(s.Width(200))
-			ui.Textf("%.0f px/s", a.timelineZoom)
-		})
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.Zoom())
+				ui.Slider(a.timelineZoom, 2, 200).Style(s.Width(200))
+				ui.Textf("%.0f px/s", a.timelineZoom)
+			})
 
-		var timeline ui.Element
-		ui.Box().Ref(&timeline).
-			Style(s.Width(s.Fill), s.Height(timelineHeight())).
-			Draw(func(p *ui.Painter, r ui.Rect) { a.drawTimeline(p, r) }).
-			OnPointer(a.timelinePointer).
-			OnScroll(a.timelineScroll)
-		ui.Watch(func() float64 { return a.timelineZoom.Get() }, a.anchorZoom)
-		ui.Effect(func() {
-			a.waveRevision.Get()
-			a.timelineZoom.Get()
-			a.playhead.Get()
-			a.editClips.Get()
-			a.editSelected.Get()
-			a.scrollX.Get()
-			timeline.Repaint()
-		})
+			var timeline ui.Element
+			ui.Box().Ref(&timeline).
+				Style(s.Width(s.Fill), s.Height(timelineHeight())).
+				Draw(func(p *ui.Painter, r ui.Rect) { a.drawTimeline(p, r) }).
+				OnPointer(a.timelinePointer).
+				OnScroll(a.timelineScroll)
+			ui.Watch(func() float64 { return a.timelineZoom.Get() }, a.anchorZoom)
+			ui.Effect(func() {
+				a.waveRevision.Get()
+				a.timelineZoom.Get()
+				a.playhead.Get()
+				a.editClips.Get()
+				a.editSelected.Get()
+				a.scrollX.Get()
+				timeline.Repaint()
+			})
 
-		ui.Show(func() bool { return len(a.editClips.Get()) == 0 },
-			func() { ui.Text(locales.NoClips()).Style(mutedStyle) },
-			func() {
-				cols := []ui.TableColumn{
-					{Title: "文件", ID: "name", MinWidth: 240},
-					{Title: "入点", ID: "in", Width: 90},
-					{Title: "出点", ID: "out", Width: 90},
-					{Title: "时长", ID: "dur", Width: 90},
-				}
-				ui.Table(a.editClips, func(c EditClip) int { return c.ID }, cols,
-					func(c EditClip, col int) {
-						switch col {
-						case 0:
-							ui.Text(c.Name).Style(s.NoWrap(true))
-						case 1:
-							ui.Textf("%.2f", c.In)
-						case 2:
-							if c.Out > 0 {
-								ui.Textf("%.2f", c.Out)
-							} else {
-								ui.Text("end")
+			ui.Show(func() bool { return len(a.editClips.Get()) == 0 },
+				func() { ui.Text(locales.NoClips()).Style(mutedStyle) },
+				func() {
+					cols := []ui.TableColumn{
+						{Title: "文件", ID: "name", MinWidth: 240},
+						{Title: "入点", ID: "in", Width: 90},
+						{Title: "出点", ID: "out", Width: 90},
+						{Title: "时长", ID: "dur", Width: 90},
+					}
+					ui.Table(a.editClips, func(c EditClip) int { return c.ID }, cols,
+						func(c EditClip, col int) {
+							switch col {
+							case 0:
+								ui.Text(c.Name).Style(s.NoWrap(true))
+							case 1:
+								ui.Textf("%.2f", c.In)
+							case 2:
+								if c.Out > 0 {
+									ui.Textf("%.2f", c.Out)
+								} else {
+									ui.Text("end")
+								}
+							case 3:
+								ui.Textf("%.2f", c.length())
 							}
-						case 3:
-							ui.Textf("%.2f", c.length())
-						}
-					}).Select(a.editSelected).Style(s.Height(220))
-			})
+						}).Select(a.editSelected).Style(s.Height(220))
+				})
 
-		ui.Row().Style(rowStyle).Children(func() {
-			ui.Text(locales.ClipIn())
-			ui.NumberInput(a.editIn, 0, 36000, 0.1).Style(s.Width(110))
-			ui.Text(locales.ClipOut())
-			ui.NumberInput(a.editOut, 0, 36000, 0.1).Style(s.Width(110))
-			ui.Button(locales.ApplyTimes()).OnClick(a.applyClipTimes)
-		})
-
-		ui.Collapsible(locales.Watermark(), a.wmOpen, func() {
-			ui.Switch(a.wmOn, locales.WatermarkEnable())
 			ui.Row().Style(rowStyle).Children(func() {
-				ui.Text(locales.WatermarkImage())
-				ui.TextInput(a.wmPath).Placeholder("logo.png").Style(s.Grow(1))
-				ui.Button(locales.ChooseFile()).OnClick(a.pickWatermark)
+				ui.Text(locales.ClipIn())
+				ui.NumberInput(a.editIn, 0, 36000, 0.1).Style(s.Width(110))
+				ui.Text(locales.ClipOut())
+				ui.NumberInput(a.editOut, 0, 36000, 0.1).Style(s.Width(110))
+				ui.Button(locales.ApplyTimes()).OnClick(a.applyClipTimes)
 			})
+
+			ui.Collapsible(locales.Watermark(), a.wmOpen, func() {
+				ui.Switch(a.wmOn, locales.WatermarkEnable())
+				ui.Row().Style(rowStyle).Children(func() {
+					ui.Text(locales.WatermarkImage())
+					ui.TextInput(a.wmPath).Placeholder("logo.png").Style(s.Grow(1))
+					ui.Button(locales.ChooseFile()).OnClick(a.pickWatermark)
+				})
+				ui.Row().Style(rowStyle).Children(func() {
+					ui.Text(locales.WatermarkPosition())
+					ui.Select(a.wmPosition, wmPositionOptions()).Style(s.Width(120))
+					ui.Text(locales.WatermarkOpacity())
+					ui.Slider(a.wmOpacity, 0.05, 1).Style(s.Width(140))
+					ui.Textf("%.2f", a.wmOpacity)
+					ui.Text(locales.WatermarkMargin())
+					ui.Slider(a.wmMargin, 0, 80).Style(s.Width(120))
+					ui.Textf("%.0f", a.wmMargin)
+				})
+			})
+
 			ui.Row().Style(rowStyle).Children(func() {
-				ui.Text(locales.WatermarkPosition())
-				ui.Select(a.wmPosition, wmPositionOptions()).Style(s.Width(120))
-				ui.Text(locales.WatermarkOpacity())
-				ui.Slider(a.wmOpacity, 0.05, 1).Style(s.Width(140))
-				ui.Textf("%.2f", a.wmOpacity)
-				ui.Text(locales.WatermarkMargin())
-				ui.Slider(a.wmMargin, 0, 80).Style(s.Width(120))
-				ui.Textf("%.0f", a.wmMargin)
+				ui.PrimaryButton(locales.ExportVideo()).OnClick(a.exportVideo).Disabled(a.editRunning)
+				ui.Show(func() bool { return a.editRunning.Get() }, func() {
+					ui.Button(locales.Cancel()).OnClick(a.cancelEdit)
+				})
+				ui.ProgressBar(func() float64 { return a.editProgress.Get() }).Style(s.Grow(1))
 			})
-		})
+			ui.Text(a.editStatus).Style(mutedStyle)
 
-		ui.Row().Style(rowStyle).Children(func() {
-			ui.PrimaryButton(locales.ExportVideo()).OnClick(a.exportVideo).Disabled(a.editRunning)
-			ui.Show(func() bool { return a.editRunning.Get() }, func() {
-				ui.Button(locales.Cancel()).OnClick(a.cancelEdit)
-			})
-			ui.ProgressBar(func() float64 { return a.editProgress.Get() }).Style(s.Grow(1))
-		})
-		ui.Text(a.editStatus).Style(mutedStyle)
+			ui.Text(func() string {
+				var total float64
+				for _, c := range a.editClips.Get() {
+					total += c.length()
+				}
+				return fmt.Sprintf("共 %d 个片段，总时长 %.1f s", len(a.editClips.Get()), total)
+			}).Style(mutedStyle)
 
-		ui.Text(func() string {
-			var total float64
-			for _, c := range a.editClips.Get() {
-				total += c.length()
-			}
-			return fmt.Sprintf("共 %d 个片段，总时长 %.1f s", len(a.editClips.Get()), total)
-		}).Style(mutedStyle)
+			a.blindWatermarkSection()
+		})
 	})
 }

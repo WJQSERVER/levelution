@@ -9,6 +9,7 @@ require (
 	github.com/egoist/mygo v1.0.0-beta.4
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/jfreymuth/oggvorbis v1.0.6
+	github.com/kirklin/go-blind-watermark v0.0.1
 	github.com/mewkiz/flac v1.0.14
 	golang.org/x/sys v0.50.0
 )
@@ -27,4 +28,5 @@ require (
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
+	gonum.org/v1/gonum v0.16.0 // indirect
 )
