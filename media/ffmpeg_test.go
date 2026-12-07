@@ -118,3 +118,66 @@ func TestFindExplicitPath(t *testing.T) {
 		t.Errorf("explicit path = %q", tool.FFmpeg)
 	}
 }
+
+func TestConcat(t *testing.T) {
+	tool := requireFFmpeg(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+
+	// Two videos of different sizes, and an audio-only clip.
+	a := makeVideo(t, tool, dir)
+	b := filepath.Join(dir, "second.mp4")
+	cmd := exec.Command(tool.FFmpeg, "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "testsrc=size=640x360:rate=15:duration=1",
+		"-f", "lavfi", "-i", "sine=frequency=880:duration=1",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", b)
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("making the second video: %v: %s", err, msg)
+	}
+	wav := filepath.Join(dir, "voice.wav")
+	if err := tool.ExtractAudio(ctx, a, wav, ExtractOptions{Start: 0, End: time.Second}); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(dir, "joined.mp4")
+	var last, total time.Duration
+	err := tool.Concat(ctx, []ClipSpec{
+		{Path: a},
+		{Path: b, In: 200 * time.Millisecond},
+		{Path: wav},
+	}, out, ConcatOptions{
+		Progress: func(done, tot time.Duration) { last, total = done, tot },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last == 0 || total == 0 {
+		t.Errorf("no progress: done %v total %v", last, total)
+	}
+	info, err := tool.Probe(ctx, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.HasVideo || !info.HasAudio {
+		t.Errorf("joined output = %+v", info)
+	}
+	// 2s + 0.8s trimmed + 1s audio.
+	if d := info.Duration; d < 3500*time.Millisecond || d > 4000*time.Millisecond {
+		t.Errorf("joined duration = %v, want about 3.8s", d)
+	}
+	if info.Width != 320 || info.Height != 240 {
+		t.Errorf("joined size = %dx%d, want the first clip's 320x240", info.Width, info.Height)
+	}
+}
+
+func TestConcatCancel(t *testing.T) {
+	tool := requireFFmpeg(t)
+	dir := t.TempDir()
+	video := makeVideo(t, tool, dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := tool.Concat(ctx, []ClipSpec{{Path: video}}, filepath.Join(dir, "x.mp4"), ConcatOptions{})
+	if err == nil {
+		t.Error("concatenating with a cancelled context did not fail")
+	}
+}

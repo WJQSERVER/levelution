@@ -59,6 +59,18 @@ func (msgs Messages) NavTranscribe() string {
 	return Catalog.Format(msgs.locale, "navTranscribe", nil)
 }
 
+// NavEdit says "剪辑"
+// in the language the app shows.
+func NavEdit() string {
+	return i18n.Say(func(l string) string { return In(l).NavEdit() })
+}
+
+// NavEdit says "剪辑"
+// in the language of msgs.
+func (msgs Messages) NavEdit() string {
+	return Catalog.Format(msgs.locale, "navEdit", nil)
+}
+
 // NavModels says "模型"
 // in the language the app shows.
 func NavModels() string {
@@ -813,6 +825,150 @@ func FfmpegPath() string {
 // in the language of msgs.
 func (msgs Messages) FfmpegPath() string {
 	return Catalog.Format(msgs.locale, "ffmpegPath", nil)
+}
+
+// EditHeading says "剪辑与拼接"
+// in the language the app shows.
+func EditHeading() string {
+	return i18n.Say(func(l string) string { return In(l).EditHeading() })
+}
+
+// EditHeading says "剪辑与拼接"
+// in the language of msgs.
+func (msgs Messages) EditHeading() string {
+	return Catalog.Format(msgs.locale, "editHeading", nil)
+}
+
+// AddClips says "添加片段"
+// in the language the app shows.
+func AddClips() string {
+	return i18n.Say(func(l string) string { return In(l).AddClips() })
+}
+
+// AddClips says "添加片段"
+// in the language of msgs.
+func (msgs Messages) AddClips() string {
+	return Catalog.Format(msgs.locale, "addClips", nil)
+}
+
+// MoveUp says "上移"
+// in the language the app shows.
+func MoveUp() string {
+	return i18n.Say(func(l string) string { return In(l).MoveUp() })
+}
+
+// MoveUp says "上移"
+// in the language of msgs.
+func (msgs Messages) MoveUp() string {
+	return Catalog.Format(msgs.locale, "moveUp", nil)
+}
+
+// MoveDown says "下移"
+// in the language the app shows.
+func MoveDown() string {
+	return i18n.Say(func(l string) string { return In(l).MoveDown() })
+}
+
+// MoveDown says "下移"
+// in the language of msgs.
+func (msgs Messages) MoveDown() string {
+	return Catalog.Format(msgs.locale, "moveDown", nil)
+}
+
+// RemoveClip says "删除"
+// in the language the app shows.
+func RemoveClip() string {
+	return i18n.Say(func(l string) string { return In(l).RemoveClip() })
+}
+
+// RemoveClip says "删除"
+// in the language of msgs.
+func (msgs Messages) RemoveClip() string {
+	return Catalog.Format(msgs.locale, "removeClip", nil)
+}
+
+// NoClips says "还没有片段"
+// in the language the app shows.
+func NoClips() string {
+	return i18n.Say(func(l string) string { return In(l).NoClips() })
+}
+
+// NoClips says "还没有片段"
+// in the language of msgs.
+func (msgs Messages) NoClips() string {
+	return Catalog.Format(msgs.locale, "noClips", nil)
+}
+
+// ClipIn says "入点（秒）"
+// in the language the app shows.
+func ClipIn() string {
+	return i18n.Say(func(l string) string { return In(l).ClipIn() })
+}
+
+// ClipIn says "入点（秒）"
+// in the language of msgs.
+func (msgs Messages) ClipIn() string {
+	return Catalog.Format(msgs.locale, "clipIn", nil)
+}
+
+// ClipOut says "出点（秒）"
+// in the language the app shows.
+func ClipOut() string {
+	return i18n.Say(func(l string) string { return In(l).ClipOut() })
+}
+
+// ClipOut says "出点（秒）"
+// in the language of msgs.
+func (msgs Messages) ClipOut() string {
+	return Catalog.Format(msgs.locale, "clipOut", nil)
+}
+
+// ApplyTimes says "应用时间"
+// in the language the app shows.
+func ApplyTimes() string {
+	return i18n.Say(func(l string) string { return In(l).ApplyTimes() })
+}
+
+// ApplyTimes says "应用时间"
+// in the language of msgs.
+func (msgs Messages) ApplyTimes() string {
+	return Catalog.Format(msgs.locale, "applyTimes", nil)
+}
+
+// ExportVideo says "导出视频"
+// in the language the app shows.
+func ExportVideo() string {
+	return i18n.Say(func(l string) string { return In(l).ExportVideo() })
+}
+
+// ExportVideo says "导出视频"
+// in the language of msgs.
+func (msgs Messages) ExportVideo() string {
+	return Catalog.Format(msgs.locale, "exportVideo", nil)
+}
+
+// ExportingVideo says "正在导出视频…"
+// in the language the app shows.
+func ExportingVideo() string {
+	return i18n.Say(func(l string) string { return In(l).ExportingVideo() })
+}
+
+// ExportingVideo says "正在导出视频…"
+// in the language of msgs.
+func (msgs Messages) ExportingVideo() string {
+	return Catalog.Format(msgs.locale, "exportingVideo", nil)
+}
+
+// ExportVideoDone says "视频已导出：{path}"
+// in the language the app shows.
+func ExportVideoDone(path string) string {
+	return i18n.Say(func(l string) string { return In(l).ExportVideoDone(path) })
+}
+
+// ExportVideoDone says "视频已导出：{path}"
+// in the language of msgs.
+func (msgs Messages) ExportVideoDone(path string) string {
+	return Catalog.Format(msgs.locale, "exportVideoDone", map[string]any{"path": path})
 }
 
 // FfprobePath says "ffprobe 路径"

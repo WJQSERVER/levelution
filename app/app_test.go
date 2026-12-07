@@ -22,6 +22,12 @@ func TestViewNavigation(t *testing.T) {
 	if !tt.HasText(locales.ModelsHeading()) {
 		t.Errorf("models page not shown after clicking, texts: %q", tt.Texts())
 	}
+	if err := tt.Click(locales.NavEdit()); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(locales.EditHeading()) {
+		t.Errorf("edit page not shown after clicking, texts: %q", tt.Texts())
+	}
 	if err := tt.Click(locales.NavSettings()); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +78,58 @@ func TestExportFallsBackToWords(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "00:00:00,100 --> 00:00:00,400\nhello") {
 		t.Errorf("srt = %q", out)
+	}
+}
+
+func TestEditOperations(t *testing.T) {
+	a := New()
+	a.editClips.Set([]EditClip{
+		{ID: 1, Name: "a.mp4", Duration: 10},
+		{ID: 2, Name: "b.mp4", Duration: 5},
+		{ID: 3, Name: "c.wav", Duration: 8},
+	})
+
+	a.editSelected.Set(0)
+	a.moveClip(1)
+	if got := a.editClips.Peek(); got[0].ID != 2 || got[1].ID != 1 {
+		t.Fatalf("after moving down: %+v", got)
+	}
+	a.removeClip()
+	if got := a.editClips.Peek(); len(got) != 2 || got[1].ID != 3 {
+		t.Fatalf("after removing: %+v", got)
+	}
+
+	a.editSelected.Set(0)
+	a.editIn.Set(1)
+	a.editOut.Set(4)
+	a.applyClipTimes()
+	if c := a.editClips.Peek()[0]; c.In != 1 || c.Out != 4 || c.length() != 3 {
+		t.Errorf("after applying times: %+v", c)
+	}
+
+	// An out point before the in point is rejected.
+	a.editIn.Set(5)
+	a.editOut.Set(2)
+	a.applyClipTimes()
+	if c := a.editClips.Peek()[0]; c.In != 1 || c.Out != 4 {
+		t.Errorf("invalid times were applied: %+v", c)
+	}
+}
+
+func TestClipLength(t *testing.T) {
+	cases := []struct {
+		c    EditClip
+		want float64
+	}{
+		{EditClip{Duration: 10, In: 2, Out: 0}, 8},
+		{EditClip{Duration: 10, In: 2, Out: 5}, 3},
+		{EditClip{Duration: 0}, 0},
+		{EditClip{Duration: 10, In: 12}, 0},
+	}
+	for _, c := range cases {
+		if got := c.c.length(); got != c.want {
+			t.Errorf("%+v length = %v, want %v", c.c, got, c.want)
+		}
 	}
 }
 

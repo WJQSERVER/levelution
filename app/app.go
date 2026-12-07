@@ -66,6 +66,18 @@ type App struct {
 	burnCancelMu     sync.Mutex
 	burnCancel       context.CancelFunc
 
+	// Edit page.
+	editClips    *ui.Signal[[]EditClip]
+	editSelected *ui.Signal[int]
+	editIn       *ui.Signal[float64]
+	editOut      *ui.Signal[float64]
+	editRunning  *ui.Signal[bool]
+	editProgress *ui.Signal[float64]
+	editStatus   *ui.Signal[string]
+	editCancelMu sync.Mutex
+	editCancel   context.CancelFunc
+	nextClipID   int
+
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
 	mediaInfo     *ui.Signal[string]
@@ -141,6 +153,13 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		editClips:        newSliceSignal[EditClip](),
+		editSelected:     ui.NewSignal(0),
+		editIn:           ui.NewSignal(0.0),
+		editOut:          ui.NewSignal(0.0),
+		editRunning:      ui.NewSignal(false),
+		editProgress:     ui.NewSignal(0.0),
+		editStatus:       ui.NewSignal(""),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),
@@ -226,6 +245,7 @@ func (a *App) View() {
 			ui.Sidebar(a.page, func() {
 				ui.SidebarSection(locales.AppTitle(), nil, func() {
 					ui.SidebarItem("transcribe", nil, locales.NavTranscribe())
+					ui.SidebarItem("edit", nil, locales.NavEdit())
 					ui.SidebarItem("models", nil, locales.NavModels())
 					ui.SidebarItem("settings", nil, locales.NavSettings())
 				})
@@ -233,6 +253,7 @@ func (a *App) View() {
 
 			ui.Column().Style(contentStyle).Children(func() {
 				ui.Show(func() bool { return a.page.Get() == "transcribe" }, a.transcribePage)
+				ui.Show(func() bool { return a.page.Get() == "edit" }, a.editPage)
 				ui.Show(func() bool { return a.page.Get() == "models" }, a.modelsPage)
 				ui.Show(func() bool { return a.page.Get() == "settings" }, a.settingsPage)
 			})
