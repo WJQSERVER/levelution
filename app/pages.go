@@ -82,12 +82,20 @@ func (a *App) settingsPage() {
 		ui.Text(locales.SettingsHeading()).Style(headingStyle)
 
 		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.Appearance())
+			ui.Select(a.appearance, appearanceOptions()).Style(s.Width(140))
 			ui.Text(locales.Threads())
-			ui.Slider(a.threads, 1, 32).Style(s.Width(220))
+			ui.Slider(a.threads, 1, 32).Style(s.Width(180))
 			ui.Textf("%.0f", a.threads)
+		})
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.GpuLayers())
+			ui.Slider(a.gpuLayers, -1, 64).Style(s.Width(200))
+			ui.Textf("%.0f", a.gpuLayers)
 		})
 		ui.Switch(a.useGPU, locales.UseGPU())
 		ui.Switch(a.flashAttn, locales.FlashAttention())
+		ui.Switch(a.denoise, locales.Denoise())
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.LibraryPath())

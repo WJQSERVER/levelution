@@ -328,6 +328,67 @@ func (e *Engine) Align(alignerModel, transcript string, pcm []float32, tOffsetCS
 	return words, nil
 }
 
+// SetHotwords biases the decoder towards the given words. Qwen3 follows it as
+// a system-turn hint.
+func (e *Engine) SetHotwords(text string, boost float32) error {
+	if e.lib == nil || e.lib.SessionSetHotwords == nil {
+		return errors.New("hotwords are not available in this library")
+	}
+	if boost <= 0 {
+		boost = 1.5
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.session == 0 {
+		return errors.New("no model loaded")
+	}
+	if rc := e.lib.SessionSetHotwords(e.session, text, boost); rc < 0 {
+		return fmt.Errorf("setting hotwords failed (rc=%d)", rc)
+	}
+	return nil
+}
+
+// SetAutochunk controls automatic chunking of long audio. chunkSeconds <= 0
+// keeps the library's default (30 s).
+func (e *Engine) SetAutochunk(enabled bool, chunkSeconds int) error {
+	if e.lib == nil || e.lib.SessionSetAutochunk == nil {
+		return errors.New("autochunk is not available in this library")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.session == 0 {
+		return errors.New("no model loaded")
+	}
+	on := int32(0)
+	if enabled {
+		on = 1
+	}
+	if rc := e.lib.SessionSetAutochunk(e.session, on, int32(chunkSeconds)); rc < 0 {
+		return fmt.Errorf("setting autochunk failed (rc=%d)", rc)
+	}
+	return nil
+}
+
+// Enhance denoises 16 kHz mono PCM with RNNoise, returning the filtered
+// samples. When the library was built without RNNoise it returns the input
+// unchanged.
+func (e *Engine) Enhance(pcm []float32) ([]float32, error) {
+	if len(pcm) == 0 {
+		return nil, errors.New("no audio samples")
+	}
+	if e.lib == nil || e.lib.EnhanceAudioRNNoise == nil {
+		return pcm, nil
+	}
+	out := make([]float32, len(pcm))
+	e.mu.Lock()
+	rc := e.lib.EnhanceAudioRNNoise(pcm, int32(len(pcm)), out, int32(len(out)))
+	e.mu.Unlock()
+	if rc != 0 {
+		return pcm, fmt.Errorf("RNNoise unavailable (rc=%d)", rc)
+	}
+	return out, nil
+}
+
 // FreeAlignerCache releases the process-wide aligner cache.
 func (e *Engine) FreeAlignerCache() {
 	if e.lib != nil && e.lib.FreeAlignerCache != nil {

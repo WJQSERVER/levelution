@@ -80,6 +80,12 @@ type Lib struct {
 	ResultSegmentSpkr  func(r uintptr, i int32) string
 	ResultSegmentNoSpk func(r uintptr, i int32) float32
 
+	// Session tuning.
+	SessionSetHotwords  func(s uintptr, hotwords string, boost float32) int32
+	SessionSetAutochunk func(s uintptr, enabled int32, chunkSeconds int32) int32
+	// Denoise 16 kHz mono PCM in place-of-output; needs CRISPASR_RNNOISE.
+	EnhanceAudioRNNoise func(in []float32, nSamples int32, out []float32, outCap int32) int32
+
 	// Forced alignment.
 	AlignWords          func(alignerModel, transcript string, samples []float32, nSamples int32, tOffsetCS int64, nThreads int32) uintptr
 	AlignResultNWords   func(r uintptr) int32
@@ -158,6 +164,9 @@ func Load(path string) (*Lib, error) {
 	b.fn("crispasr_session_result_word_p", &l.ResultWordP, true)
 	b.fn("crispasr_session_result_segment_speaker", &l.ResultSegmentSpkr, false)
 	b.fn("crispasr_session_result_segment_no_speech_prob", &l.ResultSegmentNoSpk, false)
+	b.fn("crispasr_session_set_hotwords", &l.SessionSetHotwords, false)
+	b.fn("crispasr_session_set_autochunk", &l.SessionSetAutochunk, false)
+	b.fn("crispasr_enhance_audio_rnnoise", &l.EnhanceAudioRNNoise, false)
 
 	b.fn("crispasr_align_words_abi", &l.AlignWords, true)
 	b.fn("crispasr_align_result_n_words", &l.AlignResultNWords, true)

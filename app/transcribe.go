@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +91,30 @@ func (a *App) transcribePage() {
 			ui.Textf("%.2f", a.vadThreshold).Style(s.Width(36))
 		})
 
+		ui.Collapsible(locales.Advanced(), a.advancedOpen, func() {
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.Hotwords())
+				ui.TextInput(a.hotwords).Placeholder(locales.HotwordsHint()).Style(s.Grow(1))
+			})
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Switch(a.autoChunk, locales.AutoChunk())
+				ui.Text(locales.AlignOffset())
+				ui.Slider(a.alignOffset, 0, 60).Style(s.Width(140))
+				ui.Textf("%.1f s", a.alignOffset)
+			})
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.MinSpeech())
+				ui.Slider(a.vadMinSpeech, 50, 1000).Style(s.Width(110))
+				ui.Textf("%.0f", a.vadMinSpeech)
+				ui.Text(locales.MinSilence())
+				ui.Slider(a.vadMinSilence, 50, 1000).Style(s.Width(110))
+				ui.Textf("%.0f", a.vadMinSilence)
+				ui.Text(locales.SpeechPad())
+				ui.Slider(a.vadPad, 0, 200).Style(s.Width(110))
+				ui.Textf("%.0f", a.vadPad)
+			})
+		})
+
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.PrimaryButton(locales.StartTranscribe()).OnClick(a.startTranscribe).Disabled(a.running)
 			ui.Button(locales.Align()).OnClick(a.startAlign).Disabled(a.running)
@@ -174,6 +199,11 @@ func (a *App) loadMedia(path string) {
 			return
 		}
 		samples := audio.Resample(clip.Mono(), clip.SourceRate, audio.TargetRate)
+		if a.denoise.Peek() && a.engine != nil {
+			if filtered, err := a.engine.Enhance(samples); err == nil {
+				samples = filtered
+			}
+		}
 		if len(samples) == 0 {
 			a.status.Set(locales.ErrorPrefix("empty audio"))
 			return
@@ -254,7 +284,7 @@ func (a *App) startTranscribe() {
 			Threads:        a.threadsValue(),
 			UseGPU:         a.useGPU.Peek(),
 			FlashAttention: a.flashAttn.Peek(),
-			GPULayers:      -1,
+			GPULayers:      int(a.gpuLayers.Peek()),
 		}
 		if !opts.UseGPU {
 			opts.GPULayers = 0
@@ -263,6 +293,13 @@ func (a *App) startTranscribe() {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			return
 		}
+		if hw := strings.TrimSpace(a.hotwords.Peek()); hw != "" {
+			if err := a.engine.SetHotwords(hw, 1.5); err != nil {
+				a.status.Set(locales.ErrorPrefix(err.Error()))
+			}
+		}
+		// Decode tuning is best-effort: an older library keeps its defaults.
+		_ = a.engine.SetAutochunk(a.autoChunk.Peek(), 30)
 		var res *crispasr.Transcript
 		var err error
 		if a.vadOn.Peek() {
@@ -332,7 +369,7 @@ func (a *App) startAlign() {
 	a.status.Set(locales.Running())
 	go func() {
 		defer a.running.Set(false)
-		words, err := a.engine.Align(al.Path, text, pcm, 0, a.threadsValue())
+		words, err := a.engine.Align(al.Path, text, pcm, int64(math.Round(a.alignOffset.Peek()*100)), a.threadsValue())
 		if err != nil {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			a.progress.Set(0)

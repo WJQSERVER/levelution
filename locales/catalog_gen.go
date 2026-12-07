@@ -455,6 +455,174 @@ func (msgs Messages) VadThreshold() string {
 	return Catalog.Format(msgs.locale, "vadThreshold", nil)
 }
 
+// Advanced says "高级参数"
+// in the language the app shows.
+func Advanced() string {
+	return i18n.Say(func(l string) string { return In(l).Advanced() })
+}
+
+// Advanced says "高级参数"
+// in the language of msgs.
+func (msgs Messages) Advanced() string {
+	return Catalog.Format(msgs.locale, "advanced", nil)
+}
+
+// Hotwords says "热词"
+// in the language the app shows.
+func Hotwords() string {
+	return i18n.Say(func(l string) string { return In(l).Hotwords() })
+}
+
+// Hotwords says "热词"
+// in the language of msgs.
+func (msgs Messages) Hotwords() string {
+	return Catalog.Format(msgs.locale, "hotwords", nil)
+}
+
+// HotwordsHint says "人名、术语，用逗号分隔"
+// in the language the app shows.
+func HotwordsHint() string {
+	return i18n.Say(func(l string) string { return In(l).HotwordsHint() })
+}
+
+// HotwordsHint says "人名、术语，用逗号分隔"
+// in the language of msgs.
+func (msgs Messages) HotwordsHint() string {
+	return Catalog.Format(msgs.locale, "hotwordsHint", nil)
+}
+
+// AutoChunk says "自动切块"
+// in the language the app shows.
+func AutoChunk() string {
+	return i18n.Say(func(l string) string { return In(l).AutoChunk() })
+}
+
+// AutoChunk says "自动切块"
+// in the language of msgs.
+func (msgs Messages) AutoChunk() string {
+	return Catalog.Format(msgs.locale, "autoChunk", nil)
+}
+
+// AlignOffset says "对齐偏移（秒）"
+// in the language the app shows.
+func AlignOffset() string {
+	return i18n.Say(func(l string) string { return In(l).AlignOffset() })
+}
+
+// AlignOffset says "对齐偏移（秒）"
+// in the language of msgs.
+func (msgs Messages) AlignOffset() string {
+	return Catalog.Format(msgs.locale, "alignOffset", nil)
+}
+
+// MinSpeech says "最短语音（毫秒）"
+// in the language the app shows.
+func MinSpeech() string {
+	return i18n.Say(func(l string) string { return In(l).MinSpeech() })
+}
+
+// MinSpeech says "最短语音（毫秒）"
+// in the language of msgs.
+func (msgs Messages) MinSpeech() string {
+	return Catalog.Format(msgs.locale, "minSpeech", nil)
+}
+
+// MinSilence says "最短静音（毫秒）"
+// in the language the app shows.
+func MinSilence() string {
+	return i18n.Say(func(l string) string { return In(l).MinSilence() })
+}
+
+// MinSilence says "最短静音（毫秒）"
+// in the language of msgs.
+func (msgs Messages) MinSilence() string {
+	return Catalog.Format(msgs.locale, "minSilence", nil)
+}
+
+// SpeechPad says "语音边距（毫秒）"
+// in the language the app shows.
+func SpeechPad() string {
+	return i18n.Say(func(l string) string { return In(l).SpeechPad() })
+}
+
+// SpeechPad says "语音边距（毫秒）"
+// in the language of msgs.
+func (msgs Messages) SpeechPad() string {
+	return Catalog.Format(msgs.locale, "speechPad", nil)
+}
+
+// GpuLayers says "GPU 层数"
+// in the language the app shows.
+func GpuLayers() string {
+	return i18n.Say(func(l string) string { return In(l).GpuLayers() })
+}
+
+// GpuLayers says "GPU 层数"
+// in the language of msgs.
+func (msgs Messages) GpuLayers() string {
+	return Catalog.Format(msgs.locale, "gpuLayers", nil)
+}
+
+// Denoise says "RNNoise 降噪"
+// in the language the app shows.
+func Denoise() string {
+	return i18n.Say(func(l string) string { return In(l).Denoise() })
+}
+
+// Denoise says "RNNoise 降噪"
+// in the language of msgs.
+func (msgs Messages) Denoise() string {
+	return Catalog.Format(msgs.locale, "denoise", nil)
+}
+
+// Appearance says "外观"
+// in the language the app shows.
+func Appearance() string {
+	return i18n.Say(func(l string) string { return In(l).Appearance() })
+}
+
+// Appearance says "外观"
+// in the language of msgs.
+func (msgs Messages) Appearance() string {
+	return Catalog.Format(msgs.locale, "appearance", nil)
+}
+
+// AppearanceSystem says "跟随系统"
+// in the language the app shows.
+func AppearanceSystem() string {
+	return i18n.Say(func(l string) string { return In(l).AppearanceSystem() })
+}
+
+// AppearanceSystem says "跟随系统"
+// in the language of msgs.
+func (msgs Messages) AppearanceSystem() string {
+	return Catalog.Format(msgs.locale, "appearanceSystem", nil)
+}
+
+// AppearanceLight says "浅色"
+// in the language the app shows.
+func AppearanceLight() string {
+	return i18n.Say(func(l string) string { return In(l).AppearanceLight() })
+}
+
+// AppearanceLight says "浅色"
+// in the language of msgs.
+func (msgs Messages) AppearanceLight() string {
+	return Catalog.Format(msgs.locale, "appearanceLight", nil)
+}
+
+// AppearanceDark says "深色"
+// in the language the app shows.
+func AppearanceDark() string {
+	return i18n.Say(func(l string) string { return In(l).AppearanceDark() })
+}
+
+// AppearanceDark says "深色"
+// in the language of msgs.
+func (msgs Messages) AppearanceDark() string {
+	return Catalog.Format(msgs.locale, "appearanceDark", nil)
+}
+
 // SettingsHeading says "设置"
 // in the language the app shows.
 func SettingsHeading() string {

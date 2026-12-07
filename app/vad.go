@@ -74,9 +74,9 @@ func (a *App) vadPresent(m VADModel) bool {
 func (a *App) vadOptions() crispasr.VADOptions {
 	return crispasr.VADOptions{
 		Threshold:            float32(a.vadThreshold.Peek()),
-		MinSpeechDurationMS:  250,
-		MinSilenceDurationMS: 100,
-		SpeechPadMS:          30,
+		MinSpeechDurationMS:  int32(a.vadMinSpeech.Peek()),
+		MinSilenceDurationMS: int32(a.vadMinSilence.Peek()),
+		SpeechPadMS:          int32(a.vadPad.Peek()),
 		ChunkSeconds:         30,
 		NThreads:             int32(a.threadsValue()),
 	}

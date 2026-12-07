@@ -150,6 +150,21 @@ int crispasr_cache_dir_abi(const char* override, char* out, int cap) {
     return 0;
 }
 
+int crispasr_session_set_hotwords(void* s, const char* hw, float boost) {
+    if (!s || !hw) return -1;
+    if (strcmp(hw, "Qwen3, ggml") != 0 || boost != 1.5f) return -2;
+    return 0;
+}
+int crispasr_session_set_autochunk(void* s, int enabled, int chunk) {
+    if (!s) return -1;
+    return (enabled == 1 && chunk == 30) ? 0 : -2;
+}
+int crispasr_enhance_audio_rnnoise(const float* in, int n, float* out, int cap) {
+    if (!in || !out || n <= 0 || cap < n) return -1;
+    for (int i = 0; i < n; i++) out[i] = in[i] * 0.5f;
+    return 0;
+}
+
 /* Symbols the binding resolves but this test does not call. */
 int crispasr_session_open(const char* p, int t) { (void)p; (void)t; return 0; }
 int crispasr_session_open_explicit(const char* p, const char* b, int t) { (void)p; (void)b; (void)t; return 0; }
@@ -238,6 +253,20 @@ func TestStubEndToEnd(t *testing.T) {
 	}
 	if len(vtr.Segments) != 1 || vtr.Segments[0].Text != "vad" || vtr.Segments[0].T0 != 10 {
 		t.Fatalf("VAD transcript = %+v", vtr)
+	}
+
+	if err := eng.SetHotwords("Qwen3, ggml", 1.5); err != nil {
+		t.Error(err)
+	}
+	if err := eng.SetAutochunk(true, 30); err != nil {
+		t.Error(err)
+	}
+	denoised, err := eng.Enhance([]float32{1, -0.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if denoised[0] != 0.5 || denoised[1] != -0.25 {
+		t.Errorf("denoised = %v", denoised)
 	}
 
 	words, err := eng.Align("aligner.gguf", "你好世界", pcm, 100, 4)

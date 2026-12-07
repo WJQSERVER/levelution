@@ -9,7 +9,9 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -35,26 +37,36 @@ type App struct {
 	page *ui.Signal[string]
 
 	// Settings, shared by every page.
-	threads   *ui.Signal[float64]
-	useGPU    *ui.Signal[bool]
-	flashAttn *ui.Signal[bool]
-	language  *ui.Signal[string]
+	threads      *ui.Signal[float64]
+	useGPU       *ui.Signal[bool]
+	flashAttn    *ui.Signal[bool]
+	gpuLayers    *ui.Signal[float64]
+	language     *ui.Signal[string]
+	appearance   *ui.Signal[string]
+	denoise      *ui.Signal[bool]
+	advancedOpen *ui.Signal[bool]
 
 	// Transcribe page.
-	mediaPath    *ui.Signal[string]
-	mediaInfo    *ui.Signal[string]
-	modelName    *ui.Signal[string]
-	alignerName  *ui.Signal[string]
-	vadOn        *ui.Signal[bool]
-	vadModel     *ui.Signal[string]
-	vadThreshold *ui.Signal[float64]
-	running      *ui.Signal[bool]
-	progress     *ui.Signal[float64]
-	status       *ui.Signal[string]
-	segments     *ui.Signal[[]crispasr.Segment]
-	aligned      *ui.Signal[[]crispasr.AlignedWord]
-	transcript   *ui.Signal[string]
-	resultTab    *ui.Signal[int]
+	mediaPath     *ui.Signal[string]
+	mediaInfo     *ui.Signal[string]
+	modelName     *ui.Signal[string]
+	alignerName   *ui.Signal[string]
+	vadOn         *ui.Signal[bool]
+	vadModel      *ui.Signal[string]
+	vadThreshold  *ui.Signal[float64]
+	vadMinSpeech  *ui.Signal[float64]
+	vadMinSilence *ui.Signal[float64]
+	vadPad        *ui.Signal[float64]
+	hotwords      *ui.Signal[string]
+	autoChunk     *ui.Signal[bool]
+	alignOffset   *ui.Signal[float64]
+	running       *ui.Signal[bool]
+	progress      *ui.Signal[float64]
+	status        *ui.Signal[string]
+	segments      *ui.Signal[[]crispasr.Segment]
+	aligned       *ui.Signal[[]crispasr.AlignedWord]
+	transcript    *ui.Signal[string]
+	resultTab     *ui.Signal[int]
 
 	pcmMu sync.Mutex
 	pcm   []float32
@@ -65,23 +77,41 @@ type App struct {
 	downloading      *ui.Signal[bool]
 	downloadProgress *ui.Signal[float64]
 	downloadStatus   *ui.Signal[string]
+
+	saveMu    sync.Mutex
+	saveTimer *time.Timer
 }
 
 // New builds the app state and loads the CrispASR library.
 func New() *App {
+	p := loadPrefs()
+	langLabel := p.Language
+	if langLabel == "" {
+		langLabel = languageChoices[0].Label
+	}
 	a := &App{
 		page:             ui.NewSignal("transcribe"),
-		threads:          ui.NewSignal(4.0),
-		useGPU:           ui.NewSignal(true),
-		flashAttn:        ui.NewSignal(true),
-		language:         ui.NewSignal(""),
+		threads:          ui.NewSignal(p.Threads),
+		useGPU:           ui.NewSignal(p.UseGPU),
+		flashAttn:        ui.NewSignal(p.FlashAttention),
+		gpuLayers:        ui.NewSignal(p.GPULayers),
+		language:         ui.NewSignal(langLabel),
+		appearance:       ui.NewSignal(appearanceLabel(p.Appearance)),
+		denoise:          ui.NewSignal(p.Denoise),
+		advancedOpen:     ui.NewSignal(false),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),
 		alignerName:      ui.NewSignal(""),
-		vadOn:            ui.NewSignal(true),
-		vadModel:         ui.NewSignal("Silero V6.3"),
-		vadThreshold:     ui.NewSignal(0.5),
+		vadOn:            ui.NewSignal(p.VADOn),
+		vadModel:         ui.NewSignal(p.VADModel),
+		vadThreshold:     ui.NewSignal(p.VADThreshold),
+		vadMinSpeech:     ui.NewSignal(p.VADMinSpeech),
+		vadMinSilence:    ui.NewSignal(p.VADMinSilence),
+		vadPad:           ui.NewSignal(p.VADSpeechPad),
+		hotwords:         ui.NewSignal(p.Hotwords),
+		autoChunk:        ui.NewSignal(p.AutoChunk),
+		alignOffset:      ui.NewSignal(p.AlignOffsetSec),
 		running:          ui.NewSignal(false),
 		progress:         ui.NewSignal(0.0),
 		status:           ui.NewSignal(locales.StatusReady()),
@@ -115,6 +145,12 @@ func New() *App {
 
 // View makes the window's interface.
 func (a *App) View() {
+	// These need the running app; view tests run the rest without one.
+	if mygo.App.IsReady() {
+		ui.Effect(func() { a.scheduleSave(a.prefsSnapshot(true)) })
+		ui.Watch(func() string { return a.appearance.Get() },
+			func(string, string) { a.ApplyAppearance() })
+	}
 	ui.Row().Style(rootStyle).Children(func() {
 		ui.Sidebar(a.page, func() {
 			ui.SidebarSection(locales.AppTitle(), nil, func() {
