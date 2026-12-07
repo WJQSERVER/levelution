@@ -33,6 +33,17 @@ type OpenParamsV1 struct {
 	Reserved   [6]int32
 }
 
+// VADOptions mirrors struct crispasr_vad_abi_opts from
+// src/crispasr_c_api.cpp. Zero fields mean the library's defaults.
+type VADOptions struct {
+	Threshold            float32 // 0.5 typical
+	MinSpeechDurationMS  int32   // 250
+	MinSilenceDurationMS int32   // 100
+	SpeechPadMS          int32   // 30
+	ChunkSeconds         int32   // 30 (0 = no max-split)
+	NThreads             int32   // 4
+}
+
 // Lib is a loaded libcrispasr with the functions the app uses.
 type Lib struct {
 	handle uintptr
@@ -50,8 +61,10 @@ type Lib struct {
 	SessionAvailable      func(out []byte, outCap int32) int32
 
 	// Transcription.
-	SessionTranscribe     func(s uintptr, pcm []float32, nSamples int32) uintptr
-	SessionTranscribeLang func(s uintptr, pcm []float32, nSamples int32, language string) uintptr
+	SessionTranscribe        func(s uintptr, pcm []float32, nSamples int32) uintptr
+	SessionTranscribeLang    func(s uintptr, pcm []float32, nSamples int32, language string) uintptr
+	SessionTranscribeVAD     func(s uintptr, pcm []float32, nSamples int32, sampleRate int32, vadModelPath string, opts *VADOptions) uintptr
+	SessionTranscribeVADLang func(s uintptr, pcm []float32, nSamples int32, sampleRate int32, vadModelPath string, opts *VADOptions, language string) uintptr
 
 	// Results.
 	ResultFree         func(r uintptr)
@@ -130,6 +143,8 @@ func Load(path string) (*Lib, error) {
 
 	b.fn("crispasr_session_transcribe", &l.SessionTranscribe, true)
 	b.fn("crispasr_session_transcribe_lang", &l.SessionTranscribeLang, true)
+	b.fn("crispasr_session_transcribe_vad", &l.SessionTranscribeVAD, false)
+	b.fn("crispasr_session_transcribe_vad_lang", &l.SessionTranscribeVADLang, false)
 
 	b.fn("crispasr_session_result_free", &l.ResultFree, true)
 	b.fn("crispasr_session_result_n_segments", &l.ResultNSegments, true)

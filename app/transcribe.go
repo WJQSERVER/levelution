@@ -83,6 +83,14 @@ func (a *App) transcribePage() {
 		})
 
 		ui.Row().Style(rowStyle).Children(func() {
+			ui.Switch(a.vadOn, locales.Vad())
+			ui.Select(a.vadModel, a.vadModelOptions()).Style(s.Width(150)).Disabled(func() bool { return !a.vadOn.Get() })
+			ui.Text(locales.VadThreshold())
+			ui.Slider(a.vadThreshold, 0.1, 0.9).Style(s.Width(140))
+			ui.Textf("%.2f", a.vadThreshold).Style(s.Width(36))
+		})
+
+		ui.Row().Style(rowStyle).Children(func() {
 			ui.PrimaryButton(locales.StartTranscribe()).OnClick(a.startTranscribe).Disabled(a.running)
 			ui.Button(locales.Align()).OnClick(a.startAlign).Disabled(a.running)
 			ui.Button(locales.Export()).OnClick(a.exportResults)
@@ -255,7 +263,18 @@ func (a *App) startTranscribe() {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			return
 		}
-		res, err := a.engine.Transcribe(pcm, a.languageCode())
+		var res *crispasr.Transcript
+		var err error
+		if a.vadOn.Peek() {
+			vadPath, verr := a.ensureVADModel(a.vadModel.Peek())
+			if verr != nil {
+				a.status.Set(locales.ErrorPrefix(verr.Error()))
+				return
+			}
+			res, err = a.engine.TranscribeVAD(pcm, audio.TargetRate, vadPath, a.vadOptions(), a.languageCode())
+		} else {
+			res, err = a.engine.Transcribe(pcm, a.languageCode())
+		}
 		if err != nil {
 			a.status.Set(locales.ErrorPrefix(err.Error()))
 			return

@@ -19,6 +19,17 @@ func TestOpenParamsLayout(t *testing.T) {
 	}
 }
 
+func TestVADOptionsLayout(t *testing.T) {
+	o := VADOptions{}
+	if got := unsafe.Sizeof(o); got != 24 {
+		t.Fatalf("VADOptions is %d bytes, want 24", got)
+	}
+	if unsafe.Offsetof(o.MinSpeechDurationMS) != 4 || unsafe.Offsetof(o.ChunkSeconds) != 16 ||
+		unsafe.Offsetof(o.NThreads) != 20 {
+		t.Fatalf("unexpected field offsets: %+v", o)
+	}
+}
+
 func TestCandidatePaths(t *testing.T) {
 	paths := CandidatePaths()
 	if len(paths) == 0 || paths[len(paths)-1] != LibraryName() {

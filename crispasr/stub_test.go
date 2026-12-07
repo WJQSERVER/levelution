@@ -80,6 +80,25 @@ void* crispasr_session_transcribe_lang(void* s, const float* pcm, int n, const c
     return &g_result;
 }
 
+typedef struct {
+    float threshold;
+    int32_t min_speech_duration_ms, min_silence_duration_ms, speech_pad_ms, chunk_seconds, n_threads;
+} vad_abi_opts;
+
+void* crispasr_session_transcribe_vad_lang(void* s, const float* pcm, int n, int sr,
+                                           const char* vad, const vad_abi_opts* o, const char* lang) {
+    if (!s || !pcm || n != 32000 || sr != 16000 || !vad || !o) return 0;
+    if (o->threshold != 0.5f || o->min_speech_duration_ms != 250 ||
+        o->min_silence_duration_ms != 100 || o->speech_pad_ms != 30 ||
+        o->chunk_seconds != 30 || o->n_threads != 6) return 0;
+    if (!lang || strcmp(lang, "zh") != 0) return 0;
+    memset(&g_result, 0, sizeof(g_result));
+    g_result.nseg = 1;
+    g_result.segs[0].text = "vad";
+    g_result.segs[0].t0 = 10; g_result.segs[0].t1 = 20;
+    return &g_result;
+}
+
 int crispasr_session_result_n_segments(result* r) { return r ? r->nseg : 0; }
 const char* crispasr_session_result_segment_text(result* r, int i) { return r->segs[i].text; }
 int64_t crispasr_session_result_segment_t0(result* r, int i) { return r->segs[i].t0; }
@@ -204,6 +223,21 @@ func TestStubEndToEnd(t *testing.T) {
 	}
 	if len(tr.Segments[0].Words) != 2 || tr.Segments[0].Words[1].Text != "好" || tr.Segments[0].Words[1].P != 0.8 {
 		t.Errorf("words = %+v", tr.Segments[0].Words)
+	}
+
+	if _, err := eng.TranscribeVAD(pcm, 16000, "", VADOptions{}, "zh"); err == nil {
+		t.Error("an empty VAD model did not fail")
+	}
+	vopts := VADOptions{
+		Threshold: 0.5, MinSpeechDurationMS: 250, MinSilenceDurationMS: 100,
+		SpeechPadMS: 30, ChunkSeconds: 30, NThreads: 6,
+	}
+	vtr, err := eng.TranscribeVAD(pcm, 16000, "silero-v6.3.0.bin", vopts, "zh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vtr.Segments) != 1 || vtr.Segments[0].Text != "vad" || vtr.Segments[0].T0 != 10 {
+		t.Fatalf("VAD transcript = %+v", vtr)
 	}
 
 	words, err := eng.Align("aligner.gguf", "你好世界", pcm, 100, 4)

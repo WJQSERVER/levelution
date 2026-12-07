@@ -419,6 +419,42 @@ func (msgs Messages) DownloadDone() string {
 	return Catalog.Format(msgs.locale, "downloadDone", nil)
 }
 
+// Vad says "VAD 分段"
+// in the language the app shows.
+func Vad() string {
+	return i18n.Say(func(l string) string { return In(l).Vad() })
+}
+
+// Vad says "VAD 分段"
+// in the language of msgs.
+func (msgs Messages) Vad() string {
+	return Catalog.Format(msgs.locale, "vad", nil)
+}
+
+// VadModel says "VAD 模型"
+// in the language the app shows.
+func VadModel() string {
+	return i18n.Say(func(l string) string { return In(l).VadModel() })
+}
+
+// VadModel says "VAD 模型"
+// in the language of msgs.
+func (msgs Messages) VadModel() string {
+	return Catalog.Format(msgs.locale, "vadModel", nil)
+}
+
+// VadThreshold says "阈值"
+// in the language the app shows.
+func VadThreshold() string {
+	return i18n.Say(func(l string) string { return In(l).VadThreshold() })
+}
+
+// VadThreshold says "阈值"
+// in the language of msgs.
+func (msgs Messages) VadThreshold() string {
+	return Catalog.Format(msgs.locale, "vadThreshold", nil)
+}
+
 // SettingsHeading says "设置"
 // in the language the app shows.
 func SettingsHeading() string {

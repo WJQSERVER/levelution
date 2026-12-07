@@ -41,17 +41,20 @@ type App struct {
 	language  *ui.Signal[string]
 
 	// Transcribe page.
-	mediaPath   *ui.Signal[string]
-	mediaInfo   *ui.Signal[string]
-	modelName   *ui.Signal[string]
-	alignerName *ui.Signal[string]
-	running     *ui.Signal[bool]
-	progress    *ui.Signal[float64]
-	status      *ui.Signal[string]
-	segments    *ui.Signal[[]crispasr.Segment]
-	aligned     *ui.Signal[[]crispasr.AlignedWord]
-	transcript  *ui.Signal[string]
-	resultTab   *ui.Signal[int]
+	mediaPath    *ui.Signal[string]
+	mediaInfo    *ui.Signal[string]
+	modelName    *ui.Signal[string]
+	alignerName  *ui.Signal[string]
+	vadOn        *ui.Signal[bool]
+	vadModel     *ui.Signal[string]
+	vadThreshold *ui.Signal[float64]
+	running      *ui.Signal[bool]
+	progress     *ui.Signal[float64]
+	status       *ui.Signal[string]
+	segments     *ui.Signal[[]crispasr.Segment]
+	aligned      *ui.Signal[[]crispasr.AlignedWord]
+	transcript   *ui.Signal[string]
+	resultTab    *ui.Signal[int]
 
 	pcmMu sync.Mutex
 	pcm   []float32
@@ -76,6 +79,9 @@ func New() *App {
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),
 		alignerName:      ui.NewSignal(""),
+		vadOn:            ui.NewSignal(true),
+		vadModel:         ui.NewSignal("Silero V6.3"),
+		vadThreshold:     ui.NewSignal(0.5),
 		running:          ui.NewSignal(false),
 		progress:         ui.NewSignal(0.0),
 		status:           ui.NewSignal(locales.StatusReady()),
@@ -144,7 +150,7 @@ func (a *App) threadsValue() int {
 func (a *App) modelOptions() []string {
 	var out []string
 	for _, m := range a.models.Peek() {
-		if isAligner(m) {
+		if isAligner(m) || isVADFile(m.Name) {
 			continue
 		}
 		out = append(out, m.Name)
@@ -159,7 +165,7 @@ func (a *App) modelOptions() []string {
 func (a *App) alignerOptions() []string {
 	out := []string{""}
 	for _, m := range a.models.Peek() {
-		if isAligner(m) {
+		if isAligner(m) && !isVADFile(m.Name) {
 			out = append(out, m.Name)
 		}
 	}
@@ -190,15 +196,22 @@ func (a *App) scanModels() {
 	}
 	var list []ModelFile
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".gguf") {
+		if e.IsDir() {
 			continue
 		}
-		path := filepath.Join(dir, e.Name())
-		m := ModelFile{Path: path, Name: e.Name()}
+		name := e.Name()
+		vad := isVADFile(name)
+		if !vad && !strings.HasSuffix(strings.ToLower(name), ".gguf") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		m := ModelFile{Path: path, Name: name}
 		if info, err := e.Info(); err == nil {
 			m.Size = info.Size()
 		}
-		if a.engine != nil {
+		if vad {
+			m.Backend = "vad"
+		} else if a.engine != nil {
 			m.Backend = a.engine.Lib().DetectBackend(path)
 		}
 		list = append(list, m)
@@ -209,7 +222,7 @@ func (a *App) scanModels() {
 	// Seed the selects with a Qwen3 model and an aligner when they are empty.
 	if a.modelName.Peek() == "" {
 		for _, m := range list {
-			if isAligner(m) {
+			if isAligner(m) || isVADFile(m.Name) {
 				continue
 			}
 			if m.Backend == "qwen3" || strings.Contains(strings.ToLower(m.Name), "qwen3") {
@@ -220,7 +233,7 @@ func (a *App) scanModels() {
 	}
 	if a.alignerName.Peek() == "" {
 		for _, m := range list {
-			if isAligner(m) {
+			if isAligner(m) && !isVADFile(m.Name) {
 				a.alignerName.Set(m.Name)
 				break
 			}

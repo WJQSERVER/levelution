@@ -34,6 +34,17 @@ func (a *App) modelsPage() {
 			ui.Button(locales.DownloadAligner()).OnClick(func() { a.downloadAligner() }).Disabled(a.downloading)
 			ui.ProgressBar(func() float64 { return a.downloadProgress.Get() }).Style(s.Grow(1))
 		})
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.VadModel())
+			for _, vm := range vadModelList {
+				ui.Button(func() string {
+					if a.vadPresent(vm) {
+						return vm.Label + " ✓"
+					}
+					return vm.Label
+				}).OnClick(func() { a.downloadVAD(vm) }).Disabled(a.downloading)
+			}
+		})
 		ui.Text(a.downloadStatus).Style(mutedStyle)
 
 		ui.Show(func() bool { return len(a.models.Get()) == 0 },

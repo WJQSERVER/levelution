@@ -215,6 +215,47 @@ func (e *Engine) Transcribe(pcm []float32, language string) (*Transcript, error)
 	return e.readResult(r), nil
 }
 
+// TranscribeVAD runs pcm through the loaded session, first slicing it into
+// speech regions with the VAD model at vadModel (mono float32 PCM at
+// sampleRate). Timestamps are remapped to the original audio.
+func (e *Engine) TranscribeVAD(pcm []float32, sampleRate int, vadModel string, opts VADOptions, language string) (*Transcript, error) {
+	if len(pcm) == 0 {
+		return nil, errors.New("no audio samples")
+	}
+	if vadModel == "" {
+		return nil, errors.New("no VAD model")
+	}
+	if e.lib == nil || (e.lib.SessionTranscribeVAD == nil && e.lib.SessionTranscribeVADLang == nil) {
+		return nil, errors.New("VAD is not available in this library")
+	}
+	if sampleRate <= 0 {
+		sampleRate = 16000
+	}
+	if opts.NThreads <= 0 {
+		opts.NThreads = 4
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.session == 0 {
+		return nil, errors.New("no model loaded")
+	}
+	n := int32(len(pcm))
+	var r uintptr
+	switch {
+	case language != "" && e.lib.SessionTranscribeVADLang != nil:
+		r = e.lib.SessionTranscribeVADLang(e.session, pcm, n, int32(sampleRate), vadModel, &opts, language)
+	case e.lib.SessionTranscribeVAD != nil:
+		r = e.lib.SessionTranscribeVAD(e.session, pcm, n, int32(sampleRate), vadModel, &opts)
+	default:
+		r = e.lib.SessionTranscribeVADLang(e.session, pcm, n, int32(sampleRate), vadModel, &opts, "")
+	}
+	if r == 0 {
+		return nil, errors.New("transcription with VAD failed")
+	}
+	defer e.lib.ResultFree(r)
+	return e.readResult(r), nil
+}
+
 func (e *Engine) readResult(r uintptr) *Transcript {
 	t := &Transcript{}
 	nSeg := e.lib.ResultNSegments(r)
