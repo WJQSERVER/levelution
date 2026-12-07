@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 
 	s "github.com/egoist/mygo/style"
@@ -24,6 +25,16 @@ const (
 	timelineTrackH  = 44
 	timelineWaveH   = 64
 	timelineHeaderW = 44
+	// edgeGrab is how close to a clip's edge a press trims instead of moves.
+	edgeGrab = 5
+)
+
+// What a press on the timeline started.
+const (
+	dragNone = iota
+	dragMove
+	dragTrimLeft
+	dragTrimRight
 )
 
 // layoutClips places clips end to end and returns each one's start and the
@@ -65,6 +76,66 @@ func clock(sec float64) string {
 	return fmt.Sprintf("%d:%02d", m, int(sec)%60)
 }
 
+// snapTo moves v to the nearest candidate within tol.
+func snapTo(v float64, candidates []float64, tol float64) float64 {
+	best, bestD := v, tol
+	for _, c := range candidates {
+		if d := math.Abs(v - c); d < bestD {
+			best, bestD = c, d
+		}
+	}
+	return best
+}
+
+// xToSec maps a widget x to a timeline time.
+func (a *App) xToSec(x float32, pps float64) float64 {
+	if pps <= 0 {
+		return 0
+	}
+	return (float64(x-timelineHeaderW) + a.scrollX.Peek()) / pps
+}
+
+// clampScroll keeps the view inside the content.
+func (a *App) clampScroll() {
+	_, total := layoutClips(a.editClips.Peek())
+	pps := a.timelineZoom.Peek()
+	maxX := float64(total)*pps - float64(a.timelineW)
+	if maxX < 0 {
+		maxX = 0
+	}
+	v := a.scrollX.Peek()
+	if v > maxX {
+		a.scrollX.Set(maxX)
+	} else if v < 0 {
+		a.scrollX.Set(0)
+	}
+}
+
+// anchorZoom keeps the playhead (or the view's centre) at the same place
+// when the zoom changes.
+func (a *App) anchorZoom(zoom, prev float64) {
+	if prev <= 0 || a.timelineW <= 0 {
+		a.clampScroll()
+		return
+	}
+	anchor := a.playhead.Peek()
+	sx := anchor*prev - a.scrollX.Peek()
+	if sx < 0 || sx > float64(a.timelineW) {
+		anchor = (a.scrollX.Peek() + float64(a.timelineW)/2) / prev
+		sx = float64(a.timelineW) / 2
+	}
+	a.scrollX.Set(math.Max(0, anchor*zoom-sx))
+	a.clampScroll()
+}
+
+// timelineScroll pans the timeline with the wheel or a touchpad.
+func (a *App) timelineScroll(ev ui.ScrollEvent) bool {
+	dx, dy := ev.Distance()
+	a.scrollX.Update(func(v float64) float64 { return math.Max(0, v+float64(dx+dy)) })
+	a.clampScroll()
+	return true
+}
+
 // drawTimeline paints the ruler, the video and audio tracks with their clips
 // and waveforms, and the playhead.
 func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
@@ -74,9 +145,12 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 	if pps <= 0 {
 		pps = 40
 	}
+	scroll := float32(a.scrollX.Peek())
 	contentX := r.X + timelineHeaderW
 	contentW := r.W - timelineHeaderW
 	contentEnd := contentX + contentW
+	a.timelineW = contentW
+	toX := func(sec float64) float32 { return contentX + float32(sec)*pps - scroll }
 
 	vY := r.Y + timelineRulerH
 	aY := vY + timelineTrackH
@@ -89,50 +163,58 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 	p.Text(ui.ShapeText("V1", s.Of(s.FontSize(11)), 0), r.X+10, vY+14, s.Palette.TextMuted)
 	p.Text(ui.ShapeText("A1", s.Of(s.FontSize(11)), 0), r.X+10, aY+14, s.Palette.TextMuted)
 
-	// Ruler ticks and grid.
-	step := tickStep(pps)
-	p.Text(ui.ShapeText(clock(total), s.Of(s.FontSize(10)), 0), contentEnd-40, r.Y+4, s.Palette.TextMuted)
-	for t := 0.0; t*float64(pps) <= float64(contentW); t += step {
-		x := contentX + float32(t)*pps
-		p.Line(x, r.Y+timelineRulerH-6, x, r.Y+timelineRulerH, 1, s.Palette.BorderStrong)
-		p.Text(ui.ShapeText(clock(t), s.Of(s.FontSize(10)), 0), x+2, r.Y+3, s.Palette.TextMuted)
-		p.Line(x, vY, x, aY+timelineWaveH, 1, s.Palette.Border)
-	}
-
-	selected := a.editSelected.Peek()
-	for i, c := range clips {
-		x := contentX + float32(starts[i])*pps
-		w := float32(c.length()) * pps
-		if w < 1 || x > contentEnd {
-			continue
+	// The content area, clipped under the header and the tracks.
+	area := ui.Rect{X: contentX, Y: r.Y, W: contentW, H: r.H}
+	p.Clip(area, 0, func() {
+		// Ruler ticks and grid.
+		step := tickStep(pps)
+		first := math.Floor(float64(scroll/pps)/step) * step
+		for t := first; toX(t) <= contentEnd; t += step {
+			x := toX(t)
+			if x < contentX {
+				continue
+			}
+			p.Line(x, r.Y+timelineRulerH-6, x, r.Y+timelineRulerH, 1, s.Palette.BorderStrong)
+			p.Text(ui.ShapeText(clock(t), s.Of(s.FontSize(10)), 0), x+2, r.Y+3, s.Palette.TextMuted)
+			p.Line(x, vY, x, aY+timelineWaveH, 1, s.Palette.Border)
 		}
-		// Video block.
-		vr := ui.Rect{X: x, Y: vY + 4, W: w - 1, H: timelineTrackH - 8}
-		p.Fill(vr, s.Palette.Accent, 4)
-		p.Clip(vr, 4, func() {
-			p.Text(ui.ShapeText(c.Name, s.Of(s.FontSize(11)), 0), x+6, vY+12, s.Palette.AccentText)
-		})
-		if i == selected {
-			p.Border(vr, s.Palette.Text, 2, 4)
+		p.Text(ui.ShapeText(clock(total), s.Of(s.FontSize(10)), 0), toX(total)+2, r.Y+3, s.Palette.TextMuted)
+
+		selected := a.editSelected.Peek()
+		for i, c := range clips {
+			x := toX(starts[i])
+			w := float32(c.length()) * pps
+			if w < 1 || x+w < contentX || x > contentEnd {
+				continue
+			}
+			// Video block.
+			vr := ui.Rect{X: x, Y: vY + 4, W: w - 1, H: timelineTrackH - 8}
+			p.Fill(vr, s.Palette.Accent, 4)
+			p.Clip(vr, 4, func() {
+				p.Text(ui.ShapeText(c.Name, s.Of(s.FontSize(11)), 0), x+6, vY+12, s.Palette.AccentText)
+			})
+			if i == selected {
+				p.Border(vr, s.Palette.Text, 2, 4)
+			}
+
+			// Audio block with the waveform.
+			ar := ui.Rect{X: x, Y: aY + 2, W: w - 1, H: timelineWaveH - 4}
+			p.Fill(ar, s.Palette.SurfaceHover, 3)
+			p.Clip(ar, 3, func() { a.drawWaveform(p, ar, c) })
+			if i == selected {
+				p.Border(ar, s.Palette.Text, 2, 3)
+			}
 		}
 
-		// Audio block with the waveform.
-		ar := ui.Rect{X: x, Y: aY + 2, W: w - 1, H: timelineWaveH - 4}
-		p.Fill(ar, s.Palette.SurfaceHover, 3)
-		a.drawWaveform(p, ar, c)
-		if i == selected {
-			p.Border(ar, s.Palette.Text, 2, 3)
+		// Playhead.
+		phX := toX(a.playhead.Peek())
+		if phX >= contentX && phX <= contentEnd {
+			p.Line(phX, r.Y+timelineRulerH-8, phX, aY+timelineWaveH, 1.5, s.Palette.Accent)
+			var head ui.Path
+			head.MoveTo(phX-5, r.Y+2).LineTo(phX+5, r.Y+2).LineTo(phX, r.Y+10).Close()
+			p.FillPath(&head, s.Palette.Accent)
 		}
-	}
-
-	// Playhead.
-	phX := contentX + float32(a.playhead.Peek())*pps
-	if phX >= contentX && phX <= contentEnd {
-		p.Line(phX, r.Y+timelineRulerH-8, phX, aY+timelineWaveH, 1.5, s.Palette.Accent)
-		var head ui.Path
-		head.MoveTo(phX-5, r.Y+2).LineTo(phX+5, r.Y+2).LineTo(phX, r.Y+10).Close()
-		p.FillPath(&head, s.Palette.Accent)
-	}
+	})
 }
 
 // drawWaveform paints the trimmed clip's peaks inside box.
@@ -162,31 +244,77 @@ func (a *App) drawWaveform(p *ui.Painter, box ui.Rect, c EditClip) {
 	}
 }
 
-// timelinePointer seeks, scrubs and selects clips.
+// clipAt hit-tests a press: which clip, and whether on an edge.
+func (a *App) clipAt(x, y float32) (index, mode int) {
+	if y < timelineRulerH || y > timelineRulerH+timelineTrackH {
+		return -1, dragNone
+	}
+	clips := a.editClips.Peek()
+	starts, _ := layoutClips(clips)
+	pps := a.timelineZoom.Peek()
+	sec := a.xToSec(x, pps)
+	grab := edgeGrab / pps
+	for i := len(clips) - 1; i >= 0; i-- {
+		start, end := starts[i], starts[i]+clips[i].length()
+		if sec < start || sec >= end {
+			continue
+		}
+		switch {
+		case sec-start <= grab:
+			return i, dragTrimLeft
+		case end-sec <= grab:
+			return i, dragTrimRight
+		default:
+			return i, dragMove
+		}
+	}
+	return -1, dragNone
+}
+
+// timelinePointer seeks, scrubs, selects, reorders and trims clips.
 func (a *App) timelinePointer(e ui.PointerEvent) {
+	pps := a.timelineZoom.Peek()
 	switch e.Kind {
 	case ui.PointerPress:
 		if e.Button != 0 {
 			return
 		}
 		a.scrubbing = true
-		a.selectClipAt(e.X, e.Y)
+		if idx, mode := a.clipAt(e.X, e.Y); idx >= 0 {
+			a.editSelected.Set(idx)
+			c := a.editClips.Peek()[idx]
+			a.dragIndex = idx
+			a.dragStartX = e.X
+			a.dragIn, a.dragOut = c.In, c.Out
+			a.dragMode = mode
+			return
+		}
+		a.dragMode = dragNone
 		a.seekTimeline(e.X)
 	case ui.PointerMove:
-		if a.scrubbing {
+		if !a.scrubbing {
+			return
+		}
+		switch a.dragMode {
+		case dragMove:
+			a.dragReorder(e.X, pps)
+		case dragTrimLeft, dragTrimRight:
+			a.dragTrim(e.X, pps)
+		default:
 			a.seekTimeline(e.X)
 		}
 	case ui.PointerRelease:
 		a.scrubbing = false
+		a.dragMode = dragNone
 	}
 }
 
 func (a *App) seekTimeline(x float32) {
-	pps := float32(a.timelineZoom.Peek())
+	pps := a.timelineZoom.Peek()
 	if pps <= 0 {
 		return
 	}
-	sec := float64(x-timelineHeaderW) / float64(pps)
+	sec := a.xToSec(x, pps)
 	if sec < 0 {
 		sec = 0
 	}
@@ -196,21 +324,81 @@ func (a *App) seekTimeline(x float32) {
 	a.playhead.Set(sec)
 }
 
-// selectClipAt chooses the clip under a press in the video track.
-func (a *App) selectClipAt(x, y float32) {
-	if y < timelineRulerH || y > timelineRulerH+timelineTrackH {
-		return
-	}
+// dragReorder moves the dragged clip to the slot under the pointer.
+func (a *App) dragReorder(x float32, pps float64) {
 	clips := a.editClips.Peek()
 	starts, _ := layoutClips(clips)
-	pps := a.timelineZoom.Peek()
-	sec := float64(x-timelineHeaderW) / pps
-	for i := len(clips) - 1; i >= 0; i-- {
-		if sec >= starts[i] && sec < starts[i]+clips[i].length() {
-			a.editSelected.Set(i)
-			return
+	sec := a.xToSec(x, pps)
+	target := len(clips) - 1
+	for i := range clips {
+		if sec < starts[i]+clips[i].length()/2 {
+			target = i
+			break
 		}
 	}
+	if target == a.dragIndex || a.dragIndex < 0 || a.dragIndex >= len(clips) {
+		return
+	}
+	c := clips[a.dragIndex]
+	rest := make([]EditClip, 0, len(clips)-1)
+	rest = append(rest, clips[:a.dragIndex]...)
+	rest = append(rest, clips[a.dragIndex+1:]...)
+	out := make([]EditClip, 0, len(clips))
+	out = append(out, rest[:target]...)
+	out = append(out, c)
+	out = append(out, rest[target:]...)
+	a.dragIndex = target
+	a.editClips.Set(out)
+	a.editSelected.Set(target)
+}
+
+// dragTrim moves the dragged edge, snapping to round seconds and, for the
+// right edge, the playhead.
+func (a *App) dragTrim(x float32, pps float64) {
+	clips := a.editClips.Peek()
+	if a.dragIndex < 0 || a.dragIndex >= len(clips) {
+		return
+	}
+	starts, _ := layoutClips(clips)
+	delta := float64(x-a.dragStartX) / pps
+	tol := edgeGrab / pps
+	c := clips[a.dragIndex]
+
+	if a.dragMode == dragTrimLeft {
+		v := a.dragIn + delta
+		if v < 0 {
+			v = 0
+		}
+		if c.Out > 0 && v > c.Out-0.05 {
+			v = c.Out - 0.05
+		}
+		if c.Duration > 0 && v > c.Duration-0.05 {
+			v = c.Duration - 0.05
+		}
+		v = snapTo(v, []float64{math.Round(v)}, tol)
+		c.In = math.Max(0, v)
+	} else {
+		base := a.dragOut
+		if base <= 0 {
+			base = c.Duration
+		}
+		v := base + delta
+		if v <= c.In+0.05 {
+			v = c.In + 0.05
+		}
+		if c.Duration > 0 && v > c.Duration {
+			v = c.Duration
+		}
+		playheadInSource := a.playhead.Peek() - starts[a.dragIndex] + c.In
+		v = snapTo(v, []float64{math.Round(v), playheadInSource}, tol)
+		if v > c.In+0.05 {
+			c.Out = v
+		}
+	}
+	clips[a.dragIndex] = c
+	a.editClips.Set(clips)
+	a.editIn.Set(c.In)
+	a.editOut.Set(c.Out)
 }
 
 // startWaveform computes a clip's waveform once, in the background.

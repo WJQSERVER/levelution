@@ -85,6 +85,13 @@ type App struct {
 	waveMu       sync.Mutex
 	waveforms    map[int][]wavePeak
 	scrubbing    bool
+	scrollX      *ui.Signal[float64]
+	timelineW    float32
+	dragMode     int
+	dragIndex    int
+	dragStartX   float32
+	dragIn       float64
+	dragOut      float64
 
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
@@ -172,6 +179,7 @@ func New() *App {
 		playhead:         ui.NewSignal(0.0),
 		waveRevision:     ui.NewSignal(0),
 		waveforms:        map[int][]wavePeak{},
+		scrollX:          ui.NewSignal(0.0),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),

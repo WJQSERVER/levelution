@@ -161,6 +161,52 @@ func TestClock(t *testing.T) {
 	}
 }
 
+func TestSnapTo(t *testing.T) {
+	if got := snapTo(1.04, []float64{1}, 0.1); got != 1 {
+		t.Errorf("snapTo = %v, want 1", got)
+	}
+	if got := snapTo(1.4, []float64{1}, 0.1); got != 1.4 {
+		t.Errorf("snapTo = %v, want 1.4", got)
+	}
+}
+
+func TestDragReorder(t *testing.T) {
+	a := New()
+	a.editClips.Set([]EditClip{{ID: 1, Duration: 10}, {ID: 2, Duration: 10}, {ID: 3, Duration: 10}})
+	a.timelineZoom.Set(10)
+	a.dragIndex = 0
+	// 25 s lands in the third slot.
+	a.dragReorder(timelineHeaderW+250, 10)
+	got := a.editClips.Peek()
+	if len(got) != 3 || got[0].ID != 2 || got[1].ID != 3 || got[2].ID != 1 {
+		t.Errorf("after reorder: %+v", got)
+	}
+	if a.editSelected.Peek() != 2 {
+		t.Errorf("selection = %d, want 2", a.editSelected.Peek())
+	}
+}
+
+func TestDragTrim(t *testing.T) {
+	a := New()
+	a.editClips.Set([]EditClip{{ID: 1, Duration: 20, In: 0, Out: 10}})
+	a.timelineZoom.Set(10)
+	a.dragIndex = 0
+	a.dragMode = dragTrimRight
+	a.dragStartX = 100
+	a.dragIn, a.dragOut = 0, 10
+	a.dragTrim(120, 10) // +2 s
+	if got := a.editClips.Peek()[0].Out; got != 12 {
+		t.Errorf("out = %v, want 12", got)
+	}
+	a.dragMode = dragTrimLeft
+	a.dragStartX = 100
+	a.dragIn, a.dragOut = 0, 12
+	a.dragTrim(130, 10) // in +3 s
+	if got := a.editClips.Peek()[0].In; got != 3 {
+		t.Errorf("in = %v, want 3", got)
+	}
+}
+
 func TestPeakWindow(t *testing.T) {
 	c := EditClip{In: 1, Out: 3}
 	if from, to := peakWindow(500, c); from != 50 || to != 150 {

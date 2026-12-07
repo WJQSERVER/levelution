@@ -236,13 +236,16 @@ func (a *App) editPage() {
 		ui.Box().Ref(&timeline).
 			Style(s.Width(s.Fill), s.Height(timelineHeight())).
 			Draw(func(p *ui.Painter, r ui.Rect) { a.drawTimeline(p, r) }).
-			OnPointer(a.timelinePointer)
+			OnPointer(a.timelinePointer).
+			OnScroll(a.timelineScroll)
+		ui.Watch(func() float64 { return a.timelineZoom.Get() }, a.anchorZoom)
 		ui.Effect(func() {
 			a.waveRevision.Get()
 			a.timelineZoom.Get()
 			a.playhead.Get()
 			a.editClips.Get()
 			a.editSelected.Get()
+			a.scrollX.Get()
 			timeline.Repaint()
 		})
 
