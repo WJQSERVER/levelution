@@ -77,6 +77,23 @@ type App struct {
 	updateInstalling *ui.Signal[bool]
 	updateProgress   *ui.Signal[float64]
 
+	// Audio preprocessing chain.
+	afOpen     *ui.Signal[bool]
+	afOn       *ui.Signal[bool]
+	afTrim     *ui.Signal[bool]
+	afHighPass *ui.Signal[float64]
+	afDenoise  *ui.Signal[bool]
+	afComp     *ui.Signal[bool]
+	afLimit    *ui.Signal[bool]
+	afLoudnorm *ui.Signal[bool]
+	afVolume   *ui.Signal[float64]
+	afEQ       *ui.Signal[bool]
+	afEQFreq   *ui.Signal[float64]
+	afEQWidth  *ui.Signal[float64]
+	afEQGain   *ui.Signal[float64]
+	afFadeIn   *ui.Signal[float64]
+	afFadeOut  *ui.Signal[float64]
+
 	// Export encoding and presets.
 	encOpen         *ui.Signal[bool]
 	decHW           *ui.Signal[string]
@@ -239,6 +256,21 @@ func New() *App {
 		updateChecking:   ui.NewSignal(false),
 		updateInstalling: ui.NewSignal(false),
 		updateProgress:   ui.NewSignal(0.0),
+		afOpen:           ui.NewSignal(false),
+		afOn:             ui.NewSignal(false),
+		afTrim:           ui.NewSignal(false),
+		afHighPass:       ui.NewSignal(0.0),
+		afDenoise:        ui.NewSignal(false),
+		afComp:           ui.NewSignal(false),
+		afLimit:          ui.NewSignal(false),
+		afLoudnorm:       ui.NewSignal(false),
+		afVolume:         ui.NewSignal(0.0),
+		afEQ:             ui.NewSignal(false),
+		afEQFreq:         ui.NewSignal(1000.0),
+		afEQWidth:        ui.NewSignal(1.0),
+		afEQGain:         ui.NewSignal(0.0),
+		afFadeIn:         ui.NewSignal(0.0),
+		afFadeOut:        ui.NewSignal(0.0),
 		encOpen:          ui.NewSignal(false),
 		decHW:            ui.NewSignal(hwLabel(p.DecodeHW)),
 		encVideoCodec:    ui.NewSignal("H.264"),

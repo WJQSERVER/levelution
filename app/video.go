@@ -253,6 +253,7 @@ func (a *App) loadDecodedMedia(path, display string) {
 		return
 	}
 	samples := a.maybeDenoise(audio.Resample(clip.Mono(), clip.SourceRate, audio.TargetRate))
+	samples = a.applyAudioFilters(samples)
 	if len(samples) == 0 {
 		a.status.Set(locales.ErrorPrefix("empty audio"))
 		return

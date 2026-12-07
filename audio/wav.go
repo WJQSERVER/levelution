@@ -9,6 +9,32 @@ import (
 	"math"
 )
 
+// EncodeWAV writes mono float32 samples as 16-bit PCM WAV at rate.
+func EncodeWAV(w io.Writer, samples []float32, rate int) error {
+	bw := bufio.NewWriter(w)
+	dataLen := len(samples) * 2
+	hdr := []any{
+		[4]byte{'R', 'I', 'F', 'F'}, uint32(36 + dataLen),
+		[4]byte{'W', 'A', 'V', 'E'},
+		[4]byte{'f', 'm', 't', ' '}, uint32(16),
+		uint16(1), uint16(1), uint32(rate), uint32(rate * 2),
+		uint16(2), uint16(16),
+		[4]byte{'d', 'a', 't', 'a'}, uint32(dataLen),
+	}
+	for _, v := range hdr {
+		if err := binary.Write(bw, binary.LittleEndian, v); err != nil {
+			return err
+		}
+	}
+	for _, v := range samples {
+		x := math.Max(-1, math.Min(1, float64(v)))
+		if err := binary.Write(bw, binary.LittleEndian, int16(math.Round(x*32767))); err != nil {
+			return err
+		}
+	}
+	return bw.Flush()
+}
+
 const (
 	wavFormatPCM        = 1
 	wavFormatFloat      = 3

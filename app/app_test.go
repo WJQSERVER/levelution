@@ -442,6 +442,26 @@ func TestClipIndexAt(t *testing.T) {
 	}
 }
 
+func TestAudioFilters(t *testing.T) {
+	a := New()
+	if a.audioFilters() != nil {
+		t.Error("the chain is on by default")
+	}
+	a.afOn.Set(true)
+	if a.audioFilters() != nil {
+		t.Error("an empty chain should be nil")
+	}
+	a.afVolume.Set(-3)
+	f := a.audioFilters()
+	if f == nil || f.VolumeDB != -3 {
+		t.Fatalf("filters = %+v", f)
+	}
+	a.afEQ.Set(true)
+	if f := a.audioFilters(); f.EQ == nil || f.EQ.Frequency != 1000 {
+		t.Errorf("eq = %+v", f.EQ)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

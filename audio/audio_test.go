@@ -97,6 +97,26 @@ func TestResampleSineFrequency(t *testing.T) {
 	}
 }
 
+func TestEncodeWAV(t *testing.T) {
+	in := []float32{0, 0.5, -0.5, 1, -1}
+	var b bytes.Buffer
+	if err := EncodeWAV(&b, in, 16000); err != nil {
+		t.Fatal(err)
+	}
+	clip, err := decodeWAV(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clip.SourceRate != 16000 || clip.Channels != 1 || len(clip.Samples) != len(in) {
+		t.Fatalf("decoded %+v", clip)
+	}
+	for i, v := range in {
+		if d := math.Abs(float64(clip.Samples[i] - v)); d > 1e-4 {
+			t.Errorf("sample %d = %v, want %v (diff %v)", i, clip.Samples[i], v, d)
+		}
+	}
+}
+
 func TestPeaks(t *testing.T) {
 	p := Peaks([]float32{-1, 0.5, 0.25, 0.75}, 2)
 	if len(p) != 2 {

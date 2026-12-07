@@ -587,6 +587,174 @@ func (msgs Messages) UltraHead() string {
 	return Catalog.Format(msgs.locale, "ultraHead", nil)
 }
 
+// AudioEffects says "音频效果（转写前）"
+// in the language the app shows.
+func AudioEffects() string {
+	return i18n.Say(func(l string) string { return In(l).AudioEffects() })
+}
+
+// AudioEffects says "音频效果（转写前）"
+// in the language of msgs.
+func (msgs Messages) AudioEffects() string {
+	return Catalog.Format(msgs.locale, "audioEffects", nil)
+}
+
+// EnableEffects says "启用"
+// in the language the app shows.
+func EnableEffects() string {
+	return i18n.Say(func(l string) string { return In(l).EnableEffects() })
+}
+
+// EnableEffects says "启用"
+// in the language of msgs.
+func (msgs Messages) EnableEffects() string {
+	return Catalog.Format(msgs.locale, "enableEffects", nil)
+}
+
+// TrimSilence says "裁剪静音"
+// in the language the app shows.
+func TrimSilence() string {
+	return i18n.Say(func(l string) string { return In(l).TrimSilence() })
+}
+
+// TrimSilence says "裁剪静音"
+// in the language of msgs.
+func (msgs Messages) TrimSilence() string {
+	return Catalog.Format(msgs.locale, "trimSilence", nil)
+}
+
+// HighPass says "高通（Hz）"
+// in the language the app shows.
+func HighPass() string {
+	return i18n.Say(func(l string) string { return In(l).HighPass() })
+}
+
+// HighPass says "高通（Hz）"
+// in the language of msgs.
+func (msgs Messages) HighPass() string {
+	return Catalog.Format(msgs.locale, "highPass", nil)
+}
+
+// SpectralDenoise says "频谱降噪"
+// in the language the app shows.
+func SpectralDenoise() string {
+	return i18n.Say(func(l string) string { return In(l).SpectralDenoise() })
+}
+
+// SpectralDenoise says "频谱降噪"
+// in the language of msgs.
+func (msgs Messages) SpectralDenoise() string {
+	return Catalog.Format(msgs.locale, "spectralDenoise", nil)
+}
+
+// Loudnorm says "响度归一化"
+// in the language the app shows.
+func Loudnorm() string {
+	return i18n.Say(func(l string) string { return In(l).Loudnorm() })
+}
+
+// Loudnorm says "响度归一化"
+// in the language of msgs.
+func (msgs Messages) Loudnorm() string {
+	return Catalog.Format(msgs.locale, "loudnorm", nil)
+}
+
+// Compressor says "压缩器"
+// in the language the app shows.
+func Compressor() string {
+	return i18n.Say(func(l string) string { return In(l).Compressor() })
+}
+
+// Compressor says "压缩器"
+// in the language of msgs.
+func (msgs Messages) Compressor() string {
+	return Catalog.Format(msgs.locale, "compressor", nil)
+}
+
+// Limiter says "限幅器"
+// in the language the app shows.
+func Limiter() string {
+	return i18n.Say(func(l string) string { return In(l).Limiter() })
+}
+
+// Limiter says "限幅器"
+// in the language of msgs.
+func (msgs Messages) Limiter() string {
+	return Catalog.Format(msgs.locale, "limiter", nil)
+}
+
+// VolumeDB says "音量（dB）"
+// in the language the app shows.
+func VolumeDB() string {
+	return i18n.Say(func(l string) string { return In(l).VolumeDB() })
+}
+
+// VolumeDB says "音量（dB）"
+// in the language of msgs.
+func (msgs Messages) VolumeDB() string {
+	return Catalog.Format(msgs.locale, "volumeDB", nil)
+}
+
+// Equalizer says "均衡器"
+// in the language the app shows.
+func Equalizer() string {
+	return i18n.Say(func(l string) string { return In(l).Equalizer() })
+}
+
+// Equalizer says "均衡器"
+// in the language of msgs.
+func (msgs Messages) Equalizer() string {
+	return Catalog.Format(msgs.locale, "equalizer", nil)
+}
+
+// EqFreq says "频率"
+// in the language the app shows.
+func EqFreq() string {
+	return i18n.Say(func(l string) string { return In(l).EqFreq() })
+}
+
+// EqFreq says "频率"
+// in the language of msgs.
+func (msgs Messages) EqFreq() string {
+	return Catalog.Format(msgs.locale, "eqFreq", nil)
+}
+
+// EqWidth says "带宽"
+// in the language the app shows.
+func EqWidth() string {
+	return i18n.Say(func(l string) string { return In(l).EqWidth() })
+}
+
+// EqWidth says "带宽"
+// in the language of msgs.
+func (msgs Messages) EqWidth() string {
+	return Catalog.Format(msgs.locale, "eqWidth", nil)
+}
+
+// EqGain says "增益（dB）"
+// in the language the app shows.
+func EqGain() string {
+	return i18n.Say(func(l string) string { return In(l).EqGain() })
+}
+
+// EqGain says "增益（dB）"
+// in the language of msgs.
+func (msgs Messages) EqGain() string {
+	return Catalog.Format(msgs.locale, "eqGain", nil)
+}
+
+// ApplyingEffects says "正在处理音频效果…"
+// in the language the app shows.
+func ApplyingEffects() string {
+	return i18n.Say(func(l string) string { return In(l).ApplyingEffects() })
+}
+
+// ApplyingEffects says "正在处理音频效果…"
+// in the language of msgs.
+func (msgs Messages) ApplyingEffects() string {
+	return Catalog.Format(msgs.locale, "applyingEffects", nil)
+}
+
 // MinSpeech says "最短语音（毫秒）"
 // in the language the app shows.
 func MinSpeech() string {
