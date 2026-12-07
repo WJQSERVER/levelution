@@ -133,6 +133,9 @@ func (a *App) settingsPage() {
 			ui.Button(locales.Check()).OnClick(a.checkMediaTools)
 		})
 		ui.Text(a.mediaToolsStatus).Style(mutedStyle)
+		ui.Show(func() bool { return a.mediaReport.Get() != "" }, func() {
+			ui.Text(a.mediaReport).Style(monoStyle)
+		})
 		ui.Collapsible(locales.Environment(), a.envOpen, func() {
 			// What this process inherited: if ffmpeg's directory is missing
 			// here, the app was started before PATH changed.

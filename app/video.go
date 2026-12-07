@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -63,21 +65,83 @@ func (a *App) pickMediaTool(target *ui.Signal[string], title string) {
 	}()
 }
 
-// checkMediaTools reports the resolved ffmpeg and its version.
+// checkMediaTools runs the tools and writes a detailed report of how each
+// one resolved.
 func (a *App) checkMediaTools() {
-	tool := a.mediaTool()
-	if !tool.Available() {
-		a.mediaToolsStatus.Set(locales.MediaToolsMissing())
-		return
-	}
+	ffmpeg, ffprobe := a.ffmpegPath.Peek(), a.ffprobePath.Peek()
+	a.mediaToolsStatus.Set(locales.CheckingMediaTools())
 	go func() {
-		v, err := tool.Version(context.Background())
-		if err != nil {
-			a.mediaToolsStatus.Set(locales.ErrorPrefix(err.Error()))
-			return
+		tool := media.Find(ffmpeg, ffprobe)
+		report := diagnoseMediaTools(ffmpeg, ffprobe)
+		if tool.Available() {
+			if v, err := tool.Version(context.Background()); err == nil {
+				report += "\n版本: " + v
+			} else {
+				report += "\n版本: 执行失败: " + err.Error()
+			}
+			a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg))
+		} else {
+			a.mediaToolsStatus.Set(locales.MediaToolsMissing())
 		}
-		a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg) + " · " + v)
+		a.mediaReport.Set(report)
 	}()
+}
+
+// diagnoseMediaTools explains how ffmpeg and ffprobe resolve: the configured
+// value, what it means, what the PATH holds, and every matching file.
+func diagnoseMediaTools(ffmpegSetting, ffprobeSetting string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "系统: %s/%s, %s\n", runtime.GOOS, runtime.GOARCH, runtime.Version())
+	b.WriteString(diagnoseTool("ffmpeg", ffmpegSetting))
+	b.WriteString(diagnoseTool("ffprobe", ffprobeSetting))
+	return b.String()
+}
+
+func diagnoseTool(name, setting string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n%s\n", name)
+	fmt.Fprintf(&b, "  设置值: %q\n", setting)
+	switch {
+	case setting == "":
+		b.WriteString("  来源: 未设置，按命令名在 PATH 中查找\n")
+	case strings.ContainsAny(setting, `/\\`):
+		if fi, err := os.Stat(setting); err != nil {
+			fmt.Fprintf(&b, "  显式路径: 不存在 (%v)\n", err)
+		} else if fi.IsDir() {
+			b.WriteString("  显式路径: 是一个目录，不是可执行文件\n")
+		} else {
+			fmt.Fprintf(&b, "  显式路径: 存在，%d 字节\n", fi.Size())
+		}
+	default:
+		b.WriteString("  设置值不是路径，按命令名处理\n")
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		fmt.Fprintf(&b, "  PATH 解析: %s\n", p)
+	} else {
+		fmt.Fprintf(&b, "  PATH 解析: 未找到 (%v)\n", err)
+	}
+	dirs := filepath.SplitList(os.Getenv("PATH"))
+	var found []string
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			base := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
+			if !e.IsDir() && strings.EqualFold(base, name) {
+				found = append(found, filepath.Join(d, e.Name()))
+			}
+		}
+	}
+	fmt.Fprintf(&b, "  PATH 共 %d 个目录，其中含有 %s* 的文件 %d 个:\n", len(dirs), name, len(found))
+	for _, f := range found {
+		fmt.Fprintf(&b, "    %s\n", f)
+	}
+	return b.String()
 }
 
 // clipOffsetCS is where the transcribed clip starts in the source video.

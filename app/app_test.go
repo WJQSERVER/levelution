@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +345,30 @@ func TestAlignerVariants(t *testing.T) {
 func TestAppVersionOutsideApp(t *testing.T) {
 	if got := appVersion(); got != "" {
 		t.Errorf("appVersion outside the app = %q, want empty", got)
+	}
+}
+
+func TestDiagnoseTool(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+
+	report := diagnoseTool("ffmpeg", "")
+	if !strings.Contains(report, "未找到") || !strings.Contains(report, "PATH 共 1 个目录") {
+		t.Errorf("empty PATH report:\n%s", report)
+	}
+
+	fake := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(fake, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	report = diagnoseTool("ffmpeg", "")
+	if !strings.Contains(report, fake) {
+		t.Errorf("report does not name %s:\n%s", fake, report)
+	}
+
+	report = diagnoseTool("ffmpeg", filepath.Join(dir, "missing", "ffmpeg"))
+	if !strings.Contains(report, "不存在") {
+		t.Errorf("missing explicit path not reported:\n%s", report)
 	}
 }
 

@@ -59,6 +59,7 @@ type App struct {
 	ffmpegPath       *ui.Signal[string]
 	ffprobePath      *ui.Signal[string]
 	mediaToolsStatus *ui.Signal[string]
+	mediaReport      *ui.Signal[string]
 	envOpen          *ui.Signal[bool]
 	videoPath        *ui.Signal[string]
 	mediaDuration    *ui.Signal[float64]
@@ -219,6 +220,7 @@ func New() *App {
 		ffmpegPath:       ui.NewSignal(p.FFmpegPath),
 		ffprobePath:      ui.NewSignal(p.FFprobePath),
 		mediaToolsStatus: ui.NewSignal(""),
+		mediaReport:      ui.NewSignal(""),
 		envOpen:          ui.NewSignal(false),
 		videoPath:        ui.NewSignal(""),
 		mediaDuration:    ui.NewSignal(0.0),

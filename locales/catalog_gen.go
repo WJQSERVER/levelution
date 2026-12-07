@@ -1667,6 +1667,18 @@ func (msgs Messages) Check() string {
 	return Catalog.Format(msgs.locale, "check", nil)
 }
 
+// CheckingMediaTools says "正在检测 ffmpeg…"
+// in the language the app shows.
+func CheckingMediaTools() string {
+	return i18n.Say(func(l string) string { return In(l).CheckingMediaTools() })
+}
+
+// CheckingMediaTools says "正在检测 ffmpeg…"
+// in the language of msgs.
+func (msgs Messages) CheckingMediaTools() string {
+	return Catalog.Format(msgs.locale, "checkingMediaTools", nil)
+}
+
 // Environment says "环境变量（诊断）"
 // in the language the app shows.
 func Environment() string {
