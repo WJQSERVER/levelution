@@ -116,6 +116,10 @@ jobs:
         run: |
           $dir = 'build/windows-amd64'
           $portable = 'build/levelution-windows-amd64-portable.zip'
+          # The zip is the portable distribution: mark it so settings and
+          # models stay inside its folder. Added after the signed update
+          # archive was made, so that one is untouched.
+          New-Item -ItemType File -Force "$dir\portable" | Out-Null
           # Everything but the installer: the exe, its DLLs and resources.
           $items = Get-ChildItem $dir -Exclude '*setup*.exe'
           Compress-Archive -Path $items.FullName -DestinationPath $portable -Force
