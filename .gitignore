@@ -1,0 +1,5 @@
+# reference checkouts and build inputs, never part of the module
+ref/
+build/
+.mygo/
+mygo_windows_*.syso

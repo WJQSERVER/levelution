@@ -1,0 +1,312 @@
+// Package app is Levelution's window: its state, its views and the work
+// behind them.
+package app
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"levelution/crispasr"
+	"levelution/locales"
+)
+
+// ModelFile is one GGUF file found in the model directory.
+type ModelFile struct {
+	Path    string
+	Name    string
+	Backend string
+	Size    int64
+}
+
+// App holds the window's state in signals, so that the view runs once and
+// only what reads a changed signal is made again.
+type App struct {
+	engine  *crispasr.Engine
+	libPath string
+	libErr  error
+
+	page *ui.Signal[string]
+
+	// Settings, shared by every page.
+	threads   *ui.Signal[float64]
+	useGPU    *ui.Signal[bool]
+	flashAttn *ui.Signal[bool]
+	language  *ui.Signal[string]
+
+	// Transcribe page.
+	mediaPath   *ui.Signal[string]
+	mediaInfo   *ui.Signal[string]
+	modelName   *ui.Signal[string]
+	alignerName *ui.Signal[string]
+	running     *ui.Signal[bool]
+	progress    *ui.Signal[float64]
+	status      *ui.Signal[string]
+	segments    *ui.Signal[[]crispasr.Segment]
+	aligned     *ui.Signal[[]crispasr.AlignedWord]
+	transcript  *ui.Signal[string]
+	resultTab   *ui.Signal[int]
+
+	pcmMu sync.Mutex
+	pcm   []float32
+
+	// Models page.
+	modelDir         *ui.Signal[string]
+	models           *ui.Signal[[]ModelFile]
+	downloading      *ui.Signal[bool]
+	downloadProgress *ui.Signal[float64]
+	downloadStatus   *ui.Signal[string]
+}
+
+// New builds the app state and loads the CrispASR library.
+func New() *App {
+	a := &App{
+		page:             ui.NewSignal("transcribe"),
+		threads:          ui.NewSignal(4.0),
+		useGPU:           ui.NewSignal(true),
+		flashAttn:        ui.NewSignal(true),
+		language:         ui.NewSignal(""),
+		mediaPath:        ui.NewSignal(""),
+		mediaInfo:        ui.NewSignal(""),
+		modelName:        ui.NewSignal(""),
+		alignerName:      ui.NewSignal(""),
+		running:          ui.NewSignal(false),
+		progress:         ui.NewSignal(0.0),
+		status:           ui.NewSignal(locales.StatusReady()),
+		segments:         newSliceSignal[crispasr.Segment](),
+		aligned:          newSliceSignal[crispasr.AlignedWord](),
+		transcript:       ui.NewSignal(""),
+		resultTab:        ui.NewSignal(0),
+		modelDir:         ui.NewSignal(""),
+		models:           newSliceSignal[ModelFile](),
+		downloading:      ui.NewSignal(false),
+		downloadProgress: ui.NewSignal(0.0),
+		downloadStatus:   ui.NewSignal(""),
+	}
+
+	lib, path, err := crispasr.LoadDefault()
+	if err != nil {
+		a.libErr = err
+	} else {
+		a.libPath = path
+		a.engine = crispasr.NewEngine(lib)
+		if dir := lib.ModelCacheDir(""); dir != "" {
+			a.modelDir.Set(dir)
+		}
+	}
+	if a.modelDir.Peek() == "" {
+		a.modelDir.Set(defaultModelDir())
+	}
+	a.scanModels()
+	return a
+}
+
+// View makes the window's interface.
+func (a *App) View() {
+	ui.Row().Style(rootStyle).Children(func() {
+		ui.Sidebar(a.page, func() {
+			ui.SidebarSection(locales.AppTitle(), nil, func() {
+				ui.SidebarItem("transcribe", nil, locales.NavTranscribe())
+				ui.SidebarItem("models", nil, locales.NavModels())
+				ui.SidebarItem("settings", nil, locales.NavSettings())
+			})
+		}).Style(s.Width(200), s.Height(s.Fill))
+
+		ui.Column().Style(contentStyle).Children(func() {
+			ui.Show(func() bool { return a.page.Get() == "transcribe" }, a.transcribePage)
+			ui.Show(func() bool { return a.page.Get() == "models" }, a.modelsPage)
+			ui.Show(func() bool { return a.page.Get() == "settings" }, a.settingsPage)
+		})
+	})
+}
+
+// --- shared state helpers -------------------------------------------------
+
+func newSliceSignal[T any]() *ui.Signal[[]T] {
+	return ui.NewSignalFunc([]T(nil), func(prev, next []T) bool { return false })
+}
+
+func (a *App) threadsValue() int {
+	n := int(a.threads.Peek())
+	if n < 1 {
+		return 1
+	}
+	return n
+}
+
+// modelOptions are the model files, without aligners, for the model select.
+func (a *App) modelOptions() []string {
+	var out []string
+	for _, m := range a.models.Peek() {
+		if isAligner(m) {
+			continue
+		}
+		out = append(out, m.Name)
+	}
+	if len(out) == 0 {
+		return []string{""}
+	}
+	return out
+}
+
+// alignerOptions are the aligner files for the aligner select.
+func (a *App) alignerOptions() []string {
+	out := []string{""}
+	for _, m := range a.models.Peek() {
+		if isAligner(m) {
+			out = append(out, m.Name)
+		}
+	}
+	return out
+}
+
+func isAligner(m ModelFile) bool {
+	n := strings.ToLower(m.Name)
+	return strings.Contains(n, "aligner") || strings.Contains(n, "align")
+}
+
+func (a *App) modelByName(name string) (ModelFile, bool) {
+	for _, m := range a.models.Peek() {
+		if m.Name == name {
+			return m, true
+		}
+	}
+	return ModelFile{}, false
+}
+
+// scanModels rereads the model directory.
+func (a *App) scanModels() {
+	dir := a.modelDir.Peek()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		a.models.Set(nil)
+		return
+	}
+	var list []ModelFile
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".gguf") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		m := ModelFile{Path: path, Name: e.Name()}
+		if info, err := e.Info(); err == nil {
+			m.Size = info.Size()
+		}
+		if a.engine != nil {
+			m.Backend = a.engine.Lib().DetectBackend(path)
+		}
+		list = append(list, m)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	a.models.Set(list)
+
+	// Seed the selects with a Qwen3 model and an aligner when they are empty.
+	if a.modelName.Peek() == "" {
+		for _, m := range list {
+			if isAligner(m) {
+				continue
+			}
+			if m.Backend == "qwen3" || strings.Contains(strings.ToLower(m.Name), "qwen3") {
+				a.modelName.Set(m.Name)
+				break
+			}
+		}
+	}
+	if a.alignerName.Peek() == "" {
+		for _, m := range list {
+			if isAligner(m) {
+				a.alignerName.Set(m.Name)
+				break
+			}
+		}
+	}
+}
+
+// ensureModelEntry adds a model picked outside the model directory to the list.
+func (a *App) ensureModelEntry(path string) {
+	name := filepath.Base(path)
+	for _, m := range a.models.Peek() {
+		if m.Name == name {
+			return
+		}
+	}
+	m := ModelFile{Path: path, Name: name}
+	if info, err := os.Stat(path); err == nil {
+		m.Size = info.Size()
+	}
+	if a.engine != nil {
+		m.Backend = a.engine.Lib().DetectBackend(path)
+	}
+	list := append(a.models.Peek(), m)
+	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	a.models.Set(list)
+}
+
+func (a *App) pcmSnapshot() []float32 {
+	a.pcmMu.Lock()
+	defer a.pcmMu.Unlock()
+	return a.pcm
+}
+
+func (a *App) setPCM(pcm []float32) {
+	a.pcmMu.Lock()
+	a.pcm = pcm
+	a.pcmMu.Unlock()
+}
+
+// --- formatting -----------------------------------------------------------
+
+func formatTime(cs int64) string {
+	if cs < 0 {
+		cs = 0
+	}
+	h := cs / 360000
+	m := (cs % 360000) / 6000
+	sec := (cs % 6000) / 100
+	frac := cs % 100
+	if h > 0 {
+		return fmt.Sprintf("%d:%02d:%02d.%02d", h, m, sec, frac)
+	}
+	return fmt.Sprintf("%02d:%02d.%02d", m, sec, frac)
+}
+
+func formatSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for v := n / unit; v >= unit; v /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
+}
+
+func defaultModelDir() string {
+	if d := os.Getenv("CRISPASR_CACHE_DIR"); d != "" {
+		return d
+	}
+	if d, err := os.UserCacheDir(); err == nil {
+		return filepath.Join(d, "crispasr")
+	}
+	return "."
+}
+
+// --- styles ---------------------------------------------------------------
+
+var (
+	rootStyle    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	contentStyle = s.Of(s.Grow(1), s.Height(s.Fill))
+	pageStyle    = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10))
+	rowStyle     = s.Of(s.Gap(8), s.Align(s.Center))
+	headingStyle = s.Of(s.FontSize(22), s.FontWeight(s.Bold))
+	mutedStyle   = s.TextColor(s.Palette.TextMuted)
+	monoStyle    = s.Of(s.Font("monospace"), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+)

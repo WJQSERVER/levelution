@@ -1,0 +1,220 @@
+name: Build libcrispasr (Vulkan)
+
+# Builds the CrispASR shared library with the Vulkan backend for
+# linux-x86_64 and windows-x86_64, packages it the way downstream FFI
+# consumers (crispasr-sys, Dart, Go, Java, Ruby, ...) need it, and uploads the
+# tarballs as workflow artifacts. On a v* tag push the same tarballs are
+# attached to the GitHub release.
+#
+# The build runs in a checkout of CrispASR pinned by CRISPASR_REF below.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      crispasr_ref:
+        description: >-
+          CrispASR git ref to build (tag, branch or SHA). Leave empty to use
+          the pinned CRISPASR_REF.
+        required: false
+        default: ''
+        type: string
+
+env:
+  # Pinned CrispASR revision. Bump deliberately; the dispatch input above can
+  # override it for a one-off build without editing this file.
+  CRISPASR_REF: v0.8.56
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # required to attach artifacts to a release on tag pushes
+
+jobs:
+  build-linux-x86_64-vulkan:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout CrispASR
+        uses: actions/checkout@v6
+        with:
+          # https://github.com/CrispStrobe/CrispASR
+          repository: CrispStrobe/CrispASR
+          ref: ${{ inputs.crispasr_ref || env.CRISPASR_REF }}
+          submodules: recursive
+          path: crispasr
+
+      - name: Install deps + Vulkan SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libopenblas-dev patchelf
+          # LunarG Vulkan SDK: Ubuntu 22.04 has no glslc package, and the SDK
+          # provides both the headers and the shader compiler ggml-vulkan needs.
+          wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
+          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-jammy.list \
+            https://packages.lunarg.com/vulkan/lunarg-vulkan-jammy.list
+          sudo apt-get update
+          sudo apt-get install -y vulkan-sdk
+
+      - name: Build crispasr-lib (shared, Vulkan + OpenBLAS)
+        working-directory: crispasr
+        run: |
+          cmake -S . -B build-libs \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DGGML_VULKAN=ON \
+            -DGGML_OPENBLAS=ON \
+            -DGGML_NATIVE=OFF \
+            -DGGML_AVX2=ON \
+            -DGGML_FMA=ON \
+            -DGGML_F16C=ON \
+            -DCRISPASR_BUILD_TESTS=OFF \
+            -DCRISPASR_BUILD_EXAMPLES=OFF \
+            -DCRISPASR_BUILD_SERVER=OFF \
+            -DCRISPASR_OPUS_FETCH=ON
+          cmake --build build-libs --config Release -j $(nproc) --target crispasr-lib
+
+      - name: Package
+        working-directory: crispasr
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan"
+          mkdir -p "$OUT/src" "$OUT/ggml/src" "$OUT/include"
+          # Core library, preserving the SOVERSION symlinks.
+          cp -P build-libs/src/libcrispasr*.so* "$OUT/src/"
+          # Per-backend CrispASR libs (parakeet, canary, voxtral, ...).
+          find build-libs/src -maxdepth 1 -name 'lib*.so*' \( -type f -o -type l \) \
+            ! -name 'libcrispasr*' -exec cp -P {} "$OUT/src/" \;
+          # ggml backend modules (ggml-vulkan, ggml-cpu, ggml-base, ggml-blas).
+          find build-libs/ggml/src -name 'libggml*.so*' \( -type f -o -type l \) \
+            -exec cp -P {} "$OUT/ggml/src/" \;
+          test -n "$(find "$OUT/ggml/src" -name 'libggml-vulkan.so*' -print -quit)" || {
+            echo "::error::libggml-vulkan.so missing from the Vulkan bundle"; exit 1; }
+          # Flatten into lib/, rewrite RUNPATH to $ORIGIN, bundle the non-system
+          # runtime deps (OpenBLAS, gomp) and prove the bundle loads after
+          # relocation.
+          bash tools/package-lib-bundle.sh "$OUT"
+          # Anything still unresolved must be the host's Vulkan loader.
+          python3 scripts/check-bundled-deps.py "$OUT/lib" --allow 'libvulkan.so.*'
+          cp include/crispasr.h include/crispasr_session.h "$OUT/include/"
+          cp LICENSE "$OUT/"
+          tar czf "$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan.tar.gz" \
+            -C "$GITHUB_WORKSPACE/release" libcrispasr-linux-x86_64-vulkan
+          ls -lh "$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libcrispasr-linux-x86_64-vulkan
+          path: release/libcrispasr-linux-x86_64-vulkan.tar.gz
+          if-no-files-found: error
+
+      - name: Attach libcrispasr-linux-x86_64-vulkan.tar.gz to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/libcrispasr-linux-x86_64-vulkan.tar.gz
+          fail_on_unmatched_files: true
+
+  build-windows-x86_64-vulkan:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout CrispASR
+        uses: actions/checkout@v6
+        with:
+          # https://github.com/CrispStrobe/CrispASR
+          repository: CrispStrobe/CrispASR
+          ref: ${{ inputs.crispasr_ref || env.CRISPASR_REF }}
+          submodules: recursive
+          path: crispasr
+
+      - name: Install Vulkan SDK
+        working-directory: crispasr
+        shell: pwsh
+        run: |
+          $ver = & .\scripts\fetch-vulkan-sdk.ps1
+          Start-Process -FilePath .\vulkan_sdk.exe -ArgumentList "--accept-licenses","--default-answer","--confirm-command","install" -Wait
+          $sdk = "C:\VulkanSDK\$ver"
+          echo "VULKAN_SDK=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          echo "$sdk\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Build crispasr-lib (shared, Vulkan)
+        working-directory: crispasr
+        shell: cmd
+        run: |
+          for /f "tokens=*" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do set VSINSTALL=%%i
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build-libs ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DBUILD_SHARED_LIBS=ON ^
+            -DGGML_VULKAN=ON ^
+            -DGGML_NATIVE=OFF ^
+            -DGGML_AVX2=ON ^
+            -DGGML_FMA=ON ^
+            -DGGML_F16C=ON ^
+            -DCRISPASR_BUILD_TESTS=OFF ^
+            -DCRISPASR_BUILD_EXAMPLES=OFF ^
+            -DCRISPASR_BUILD_SERVER=OFF ^
+            -DCRISPASR_OPUS_FETCH=ON
+          if errorlevel 1 exit /b 1
+          cmake --build build-libs --config Release -j %NUMBER_OF_PROCESSORS% --target crispasr-lib
+          if errorlevel 1 exit /b 1
+
+      - name: Package
+        working-directory: crispasr
+        shell: pwsh
+        run: |
+          $OUT = "$env:GITHUB_WORKSPACE\release\libcrispasr-windows-x86_64-vulkan"
+          New-Item -ItemType Directory -Force "$OUT\bin","$OUT\src\Release","$OUT\ggml\bin","$OUT\ggml\src\Release","$OUT\include","$OUT\ggml\include" | Out-Null
+          # Runtime DLLs: the Vulkan build may keep them in bin\ (Ninja flat
+          # layout) instead of bin\Release, so look in both.
+          foreach ($d in @('build-libs\bin\Release','build-libs\bin')) {
+            if (Test-Path $d) {
+              Get-ChildItem "$d\*.dll" -ErrorAction SilentlyContinue |
+                Copy-Item -Destination "$OUT\bin\"
+            }
+          }
+          # ggml backend DLLs (ggml-vulkan, ggml-cpu, ggml-base, ...).
+          Get-ChildItem "$OUT\bin" -Filter 'ggml*.dll' -ErrorAction SilentlyContinue |
+            Move-Item -Destination "$OUT\ggml\bin\"
+          # Import libraries (.lib) used by the linker; crispasr-sys probes
+          # <dir>\src\Release\*.lib on Windows.
+          foreach ($d in @('build-libs\src\Release','build-libs\src')) {
+            if (Test-Path $d) {
+              Get-ChildItem "$d\*.lib" -ErrorAction SilentlyContinue |
+                Copy-Item -Destination "$OUT\src\Release\"
+            }
+          }
+          foreach ($d in @('build-libs\ggml\src\Release','build-libs\ggml\src')) {
+            if (Test-Path $d) {
+              Get-ChildItem "$d\*.lib" -ErrorAction SilentlyContinue |
+                Copy-Item -Destination "$OUT\ggml\src\Release\"
+            }
+          }
+          # Headers.
+          Copy-Item include\crispasr.h,include\crispasr_session.h "$OUT\include\"
+          Get-ChildItem ggml\include\*.h -ErrorAction SilentlyContinue |
+            Copy-Item -Destination "$OUT\ggml\include\"
+          Copy-Item LICENSE "$OUT\"
+          if (Test-Path THIRD_PARTY_NOTICES.txt) { Copy-Item THIRD_PARTY_NOTICES.txt "$OUT\" }
+          # The Vulkan backend must actually be in the package.
+          if (-not (Get-ChildItem "$OUT" -Recurse -Filter 'ggml-vulkan*' -ErrorAction SilentlyContinue)) {
+            throw 'ggml-vulkan DLL/lib missing from the Vulkan package'
+          }
+          cd "$env:GITHUB_WORKSPACE\release"
+          tar -czf libcrispasr-windows-x86_64-vulkan.tar.gz libcrispasr-windows-x86_64-vulkan
+          Get-Item libcrispasr-windows-x86_64-vulkan.tar.gz | Format-List Name,Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libcrispasr-windows-x86_64-vulkan
+          path: release/libcrispasr-windows-x86_64-vulkan.tar.gz
+          if-no-files-found: error
+
+      - name: Attach libcrispasr-windows-x86_64-vulkan.tar.gz to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/libcrispasr-windows-x86_64-vulkan.tar.gz
+          fail_on_unmatched_files: true
