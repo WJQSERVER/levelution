@@ -326,6 +326,20 @@ func TestPresetRoundTrip(t *testing.T) {
 	}
 }
 
+func TestAlignerVariants(t *testing.T) {
+	a := New()
+	a.alignerFiles["wav2vec2-large-xlsr-53-japanese-q4_k.gguf"] = true
+	if !a.isAligner(ModelFile{Name: "wav2vec2-large-xlsr-53-japanese-q8_0.gguf"}) {
+		t.Error("another quantization of a known aligner was not an aligner")
+	}
+	if a.isAligner(ModelFile{Name: "qwen3-asr-0.6b-q8_0.gguf"}) {
+		t.Error("an ASR model was taken for an aligner")
+	}
+	if a.isAligner(ModelFile{Name: "ggml-silero-v6.3.0.bin"}) {
+		t.Error("a VAD model was taken for an aligner")
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

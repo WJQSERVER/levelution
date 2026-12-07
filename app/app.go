@@ -409,14 +409,24 @@ func (a *App) alignerOptions() []string {
 }
 
 func (a *App) isAligner(m ModelFile) bool {
-	if a.alignerFiles[m.Name] {
-		return true
-	}
 	if isVADFile(m.Name) {
 		return false
 	}
+	if a.alignerFiles[m.Name] {
+		return true
+	}
 	n := strings.ToLower(m.Name)
-	return strings.Contains(n, "aligner") || strings.Contains(n, "align")
+	if strings.Contains(n, "aligner") || strings.Contains(n, "align") {
+		return true
+	}
+	// Every quantization of a known aligner is an aligner too.
+	base := models.QuantBase(m.Name)
+	for known := range a.alignerFiles {
+		if models.QuantBase(known) == base {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) modelByName(name string) (ModelFile, bool) {

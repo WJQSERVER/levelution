@@ -105,6 +105,50 @@ func TestRepoQuantChoices(t *testing.T) {
 	}
 }
 
+func TestQuantChoicesRealRepo(t *testing.T) {
+	// The files of cstr/qwen3-asr-0.6b-GGUF.
+	files := []HFFile{
+		{Path: "qwen3-asr-0.6b-en-de.imatrix.gguf", Size: 1},
+		{Path: "qwen3-asr-0.6b-q3_k-imatrix.gguf", Size: 531},
+		{Path: "qwen3-asr-0.6b-q4_k-imatrix.gguf", Size: 631},
+		{Path: "qwen3-asr-0.6b-q4_k.gguf", Size: 631},
+		{Path: "qwen3-asr-0.6b-q8_0.gguf", Size: 1006},
+		{Path: "qwen3-asr-0.6b.gguf", Size: 1882},
+	}
+	got := QuantChoices(files, "qwen3-asr-0.6b-q8_0.gguf")
+	labels := make([]string, len(got))
+	for i, c := range got {
+		labels[i] = c.Label
+	}
+	want := []string{"default", "Q8_0", "Q4_K (imatrix)", "Q4_K", "Q3_K (imatrix)"}
+	if len(labels) != len(want) {
+		t.Fatalf("labels = %v, want %v", labels, want)
+	}
+	for i := range want {
+		if labels[i] != want[i] {
+			t.Errorf("label %d = %q, want %q", i, labels[i], want[i])
+		}
+	}
+}
+
+func TestQuantBase(t *testing.T) {
+	cases := map[string]string{
+		"model-q4_k.gguf":                "model.gguf",
+		"model-q4_k-imatrix.gguf":        "model.gguf",
+		"model-q8_0-00001-of-00002.gguf": "model.gguf",
+		"model.gguf":                     "model.gguf",
+		"dir/model-f16.gguf":             "dir/model.gguf",
+	}
+	for in, want := range cases {
+		if got := QuantBase(in); got != want {
+			t.Errorf("QuantBase(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := quantSuffix("model-q4_k-imatrix.gguf"); got != "-imatrix" {
+		t.Errorf("quantSuffix = %q", got)
+	}
+}
+
 func TestListRepoFiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/models/cstr/demo/tree/main" || r.URL.Query().Get("recursive") != "1" {

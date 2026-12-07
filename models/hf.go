@@ -130,15 +130,29 @@ func QuantLevel(p string) string {
 	return strings.ToUpper(ms[len(ms)-1][1])
 }
 
-// quantBase is the file name with its quantization removed, so files of the
-// same model at different levels share it.
-func quantBase(p string) string {
+// quantBase is the file name cut at its last quantization token, so files of
+// the same model at different levels share it: model-q4_k-imatrix.gguf and
+// model-q8_0.gguf both give model.gguf.
+func QuantBase(p string) string {
 	p = stripShard(p)
 	dir, name := path.Split(p)
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	stem = quantRe.ReplaceAllString(stem, "")
+	if loc := quantRe.FindAllStringIndex(stem, -1); loc != nil {
+		stem = stem[:loc[len(loc)-1][0]]
+	}
 	return dir + stem + ext
+}
+
+// quantSuffix is what follows the last quantization token: the annotations
+// such as -imatrix, which name a different file at the same level.
+func quantSuffix(p string) string {
+	stem := strings.TrimSuffix(stripShard(path.Base(p)), path.Ext(p))
+	loc := quantRe.FindAllStringIndex(stem, -1)
+	if loc == nil {
+		return ""
+	}
+	return stem[loc[len(loc)-1][1]:]
 }
 
 // QuantChoice is one downloadable quantization of a model file: a single
@@ -153,19 +167,19 @@ type QuantChoice struct {
 // other quantization levels, heaviest (best quality) first. registryFile
 // itself is always included, even when it has no quantization suffix.
 func QuantChoices(files []HFFile, registryFile string) []QuantChoice {
-	base := quantBase(registryFile)
+	base := QuantBase(registryFile)
 	byLabel := map[string]*QuantChoice{}
 	var order []string
 	for _, f := range files {
-		if quantBase(f.Path) != base {
+		if QuantBase(f.Path) != base {
 			continue
 		}
 		label := QuantLevel(f.Path)
 		if label == "" {
-			if f.Path != registryFile {
-				continue
-			}
 			label = "default"
+		}
+		if strings.Contains(strings.ToLower(quantSuffix(f.Path)), "imatrix") {
+			label += " (imatrix)"
 		}
 		c, ok := byLabel[label]
 		if !ok {
@@ -195,7 +209,7 @@ func RepoQuantChoices(files []HFFile) []QuantChoice {
 		if !strings.HasSuffix(strings.ToLower(f.Path), ".gguf") {
 			continue
 		}
-		b := quantBase(f.Path)
+		b := QuantBase(f.Path)
 		groups[b] = append(groups[b], f)
 	}
 	var best string
