@@ -1,12 +1,17 @@
 name: Build libcrispasr (Vulkan)
 
-# Builds the CrispASR shared library with the Vulkan backend for
-# linux-x86_64 and windows-x86_64, packages it the way downstream FFI
-# consumers (crispasr-sys, Dart, Go, Java, Ruby, ...) need it, and uploads the
-# tarballs as workflow artifacts. On a v* tag push the same tarballs are
-# attached to the GitHub release.
+# Builds the CrispASR shared library with the Vulkan backend and every CPU
+# variant, for each supported toolchain:
 #
-# The build runs in a checkout of CrispASR pinned by CRISPASR_REF below.
+#   linux-x86_64-gcc        GCC/G++, GLIBC 2.35 (ubuntu-22.04)
+#   linux-x86_64-clang-23   LLVM clang-23, GLIBC 2.35
+#   windows-x86_64-msvc     MSVC
+#   windows-x86_64-clang-23 LLVM clang-23 (MSVC linker)
+#   windows-x86_64-mingw    MinGW-w64 GCC
+#
+# Each matrix leg uploads its own tarball, so one broken toolchain does not
+# keep the others from being published. On a v* tag they are all attached to
+# the GitHub release.
 
 on:
   push:
@@ -22,20 +27,50 @@ on:
         type: string
 
 env:
-  # Pinned CrispASR revision. Bump deliberately; the dispatch input above can
+  # Pinned CrispASR revision. Bump deliberately; the dispatch input can
   # override it for a one-off build without editing this file.
   CRISPASR_REF: v0.8.56
+  CCACHE_COMPRESS: 'true'
+  CCACHE_MAXSIZE: '2G'
+  LLVM_VERSION: '23.1.0'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a build that is already running.
+  cancel-in-progress: false
 
 permissions:
-  contents: write   # required to attach artifacts to a release on tag pushes
+  contents: write   # attach artifacts to a release on tag pushes
 
 jobs:
-  build-linux-x86_64-vulkan:
-    runs-on: ubuntu-22.04
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux-x86_64-gcc
+            family: linux
+            compiler: gcc
+          - os: ubuntu-22.04
+            name: linux-x86_64-clang-23
+            family: linux
+            compiler: clang-23
+          - os: windows-latest
+            name: windows-x86_64-msvc
+            family: windows
+            compiler: msvc
+          - os: windows-latest
+            name: windows-x86_64-clang-23
+            family: windows
+            compiler: clang-23
+          - os: windows-latest
+            name: windows-x86_64-mingw
+            family: windows
+            compiler: mingw
     steps:
       - name: Checkout CrispASR
         uses: actions/checkout@v6
@@ -46,10 +81,12 @@ jobs:
           submodules: recursive
           path: crispasr
 
-      - name: Install deps + Vulkan SDK
+      # ── Linux toolchains ────────────────────────────────────────────────
+      - name: Install deps + Vulkan SDK (Linux)
+        if: matrix.family == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libopenblas-dev patchelf
+          sudo apt-get install -y cmake make g++ libopenblas-dev patchelf ccache
           # LunarG Vulkan SDK: Ubuntu 22.04 has no glslc package, and the SDK
           # provides both the headers and the shader compiler ggml-vulkan needs.
           wget -qO - https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo apt-key add -
@@ -58,11 +95,40 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y vulkan-sdk
 
-      - name: Build crispasr-lib (shared, Vulkan + OpenBLAS)
+      - name: Install clang-23 (Linux)
+        if: matrix.family == 'linux' && matrix.compiler == 'clang-23'
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 23
+          clang-23 --version
+
+      - name: Cache ccache (Linux)
+        if: matrix.family == 'linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-${{ matrix.compiler }}-ccache-${{ env.CRISPASR_REF }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.compiler }}-ccache-${{ env.CRISPASR_REF }}-
+            ${{ runner.os }}-${{ matrix.compiler }}-ccache-
+
+      - name: Build crispasr-lib (Linux, shared, Vulkan)
+        if: matrix.family == 'linux'
         working-directory: crispasr
         run: |
+          set -euo pipefail
+          if [ "${{ matrix.compiler }}" = "clang-23" ]; then
+            CC_BIN=clang-23; CXX_BIN=clang++-23
+          else
+            CC_BIN=gcc; CXX_BIN=g++
+          fi
           cmake -S . -B build-libs \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$CC_BIN" \
+            -DCMAKE_CXX_COMPILER="$CXX_BIN" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DBUILD_SHARED_LIBS=ON \
             -DGGML_VULKAN=ON \
             -DGGML_BACKEND_DL=ON \
@@ -76,72 +142,106 @@ jobs:
             -DCRISPASR_BUILD_EXAMPLES=OFF \
             -DCRISPASR_BUILD_SERVER=OFF \
             -DCRISPASR_OPUS_FETCH=ON
-          cmake --build build-libs --config Release -j $(nproc) --target crispasr-lib
+          cmake --build build-libs --config Release -j "$(nproc)" --target crispasr-lib
 
-      - name: Package
+      - name: Package (Linux)
+        if: matrix.family == 'linux'
         working-directory: crispasr
         run: |
           set -euo pipefail
-          OUT="$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan"
+          OUT="$GITHUB_WORKSPACE/release/libcrispasr-${{ matrix.name }}-vulkan"
           mkdir -p "$OUT/src" "$OUT/ggml/src" "$OUT/include"
           # Core library, preserving the SOVERSION symlinks.
           cp -P build-libs/src/libcrispasr*.so* "$OUT/src/"
           # Per-backend CrispASR libs (parakeet, canary, voxtral, ...).
           find build-libs/src -maxdepth 1 -name 'lib*.so*' \( -type f -o -type l \) \
             ! -name 'libcrispasr*' -exec cp -P {} "$OUT/src/" \;
-          # ggml backend modules (ggml-vulkan, ggml-cpu, ggml-base, ggml-blas).
+          # ggml backend modules (ggml-vulkan, ggml-cpu-*, ggml-base, ggml-blas).
           find build-libs/ggml/src -name 'libggml*.so*' \( -type f -o -type l \) \
             -exec cp -P {} "$OUT/ggml/src/" \;
           test -n "$(find "$OUT/ggml/src" -name 'libggml-vulkan.so*' -print -quit)" || {
             echo "::error::libggml-vulkan.so missing from the Vulkan bundle"; exit 1; }
           # Flatten into lib/, rewrite RUNPATH to $ORIGIN, bundle the non-system
-          # runtime deps (OpenBLAS, gomp) and prove the bundle loads after
-          # relocation.
+          # runtime deps and prove the bundle loads after relocation.
           bash tools/package-lib-bundle.sh "$OUT"
           # Anything still unresolved must be the host's Vulkan loader.
           python3 scripts/check-bundled-deps.py "$OUT/lib" --allow 'libvulkan.so.*'
           cp include/crispasr.h include/crispasr_session.h "$OUT/include/"
           cp LICENSE "$OUT/"
-          tar czf "$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan.tar.gz" \
-            -C "$GITHUB_WORKSPACE/release" libcrispasr-linux-x86_64-vulkan
-          ls -lh "$GITHUB_WORKSPACE/release/libcrispasr-linux-x86_64-vulkan.tar.gz"
+          [ -f THIRD_PARTY_NOTICES.txt ] && cp THIRD_PARTY_NOTICES.txt "$OUT/"
+          tar czf "$GITHUB_WORKSPACE/release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz" \
+            -C "$GITHUB_WORKSPACE/release" "libcrispasr-${{ matrix.name }}-vulkan"
+          ls -lh "$GITHUB_WORKSPACE/release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz"
 
-      - uses: actions/upload-artifact@v4
+      # ── Windows toolchains ──────────────────────────────────────────────
+      - name: Cache Vulkan SDK (Windows)
+        if: matrix.family == 'windows'
+        id: vulkan-cache
+        uses: actions/cache@v4
         with:
-          name: libcrispasr-linux-x86_64-vulkan
-          path: release/libcrispasr-linux-x86_64-vulkan.tar.gz
-          if-no-files-found: error
+          path: C:/VulkanSDK
+          key: ${{ runner.os }}-vulkan-sdk-${{ hashFiles('crispasr/scripts/fetch-vulkan-sdk.ps1') }}
 
-      - name: Attach libcrispasr-linux-x86_64-vulkan.tar.gz to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/libcrispasr-linux-x86_64-vulkan.tar.gz
-          fail_on_unmatched_files: true
-
-  build-windows-x86_64-vulkan:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout CrispASR
-        uses: actions/checkout@v6
-        with:
-          # https://github.com/CrispStrobe/CrispASR
-          repository: CrispStrobe/CrispASR
-          ref: ${{ inputs.crispasr_ref || env.CRISPASR_REF }}
-          submodules: recursive
-          path: crispasr
-
-      - name: Install Vulkan SDK
+      - name: Install Vulkan SDK (Windows)
+        if: matrix.family == 'windows' && steps.vulkan-cache.outputs.cache-hit != 'true'
         working-directory: crispasr
         shell: pwsh
         run: |
           $ver = & .\scripts\fetch-vulkan-sdk.ps1
           Start-Process -FilePath .\vulkan_sdk.exe -ArgumentList "--accept-licenses","--default-answer","--confirm-command","install" -Wait
-          $sdk = "C:\VulkanSDK\$ver"
-          echo "VULKAN_SDK=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          echo "$sdk\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
-      - name: Build crispasr-lib (shared, Vulkan)
+      - name: Expose Vulkan SDK (Windows)
+        if: matrix.family == 'windows'
+        shell: pwsh
+        run: |
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $sdk) { throw 'Vulkan SDK not found under C:\VulkanSDK' }
+          echo "VULKAN_SDK=$($sdk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          echo "$($sdk.FullName)\Bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Cache LLVM (Windows clang-23)
+        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: C:/Program Files/LLVM
+          key: ${{ runner.os }}-llvm-${{ env.LLVM_VERSION }}
+
+      - name: Install LLVM (Windows clang-23)
+        if: matrix.family == 'windows' && matrix.compiler == 'clang-23' && steps.llvm-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${{ env.LLVM_VERSION }}/LLVM-${{ env.LLVM_VERSION }}-win64.exe"
+          Invoke-WebRequest -Uri $url -OutFile llvm-installer.exe
+          Start-Process -FilePath .\llvm-installer.exe -ArgumentList '/S' -Wait
+
+      - name: Expose LLVM (Windows clang-23)
+        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
+        shell: pwsh
+        run: |
+          echo "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          & "C:\Program Files\LLVM\bin\clang.exe" --version
+
+      - name: Install MinGW-w64 (Windows mingw)
+        if: matrix.family == 'windows' && matrix.compiler == 'mingw'
+        shell: pwsh
+        run: |
+          C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-ccache"
+          echo "C:\msys64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          C:\msys64\usr\bin\bash.exe -lc "gcc --version | head -1"
+
+      - name: Cache ccache (Windows mingw)
+        if: matrix.family == 'windows' && matrix.compiler == 'mingw'
+        uses: actions/cache@v4
+        with:
+          path: C:/ccache
+          key: ${{ runner.os }}-mingw-ccache-${{ env.CRISPASR_REF }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-mingw-ccache-${{ env.CRISPASR_REF }}-
+            ${{ runner.os }}-mingw-ccache-
+
+      - name: Build crispasr-lib (Windows MSVC)
+        if: matrix.family == 'windows' && matrix.compiler == 'msvc'
         working-directory: crispasr
         shell: cmd
         run: |
@@ -165,34 +265,91 @@ jobs:
           cmake --build build-libs --config Release -j %NUMBER_OF_PROCESSORS% --target crispasr-lib
           if errorlevel 1 exit /b 1
 
-      - name: Package
+      - name: Build crispasr-lib (Windows clang-23)
+        if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
+        working-directory: crispasr
+        shell: cmd
+        run: |
+          for /f "tokens=*" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do set VSINSTALL=%%i
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -S . -B build-libs -G Ninja ^
+            -DCMAKE_C_COMPILER=clang ^
+            -DCMAKE_CXX_COMPILER=clang++ ^
+            -DCMAKE_BUILD_TYPE=Release ^
+            -DBUILD_SHARED_LIBS=ON ^
+            -DGGML_VULKAN=ON ^
+            -DGGML_BACKEND_DL=ON ^
+            -DGGML_CPU_ALL_VARIANTS=ON ^
+            -DGGML_NATIVE=OFF ^
+            -DGGML_AVX2=ON ^
+            -DGGML_FMA=ON ^
+            -DGGML_F16C=ON ^
+            -DCRISPASR_BUILD_TESTS=OFF ^
+            -DCRISPASR_BUILD_EXAMPLES=OFF ^
+            -DCRISPASR_BUILD_SERVER=OFF ^
+            -DCRISPASR_OPUS_FETCH=ON
+          if errorlevel 1 exit /b 1
+          cmake --build build-libs -j %NUMBER_OF_PROCESSORS% --target crispasr-lib
+          if errorlevel 1 exit /b 1
+
+      - name: Build crispasr-lib (Windows MinGW)
+        if: matrix.family == 'windows' && matrix.compiler == 'mingw'
+        working-directory: crispasr
+        shell: pwsh
+        env:
+          CCACHE_DIR: C:\ccache
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          cmake -S . -B build-libs -G "MinGW Makefiles" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=gcc `
+            -DCMAKE_CXX_COMPILER=g++ `
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
+            -DBUILD_SHARED_LIBS=ON `
+            -DGGML_VULKAN=ON `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DGGML_NATIVE=OFF `
+            -DGGML_AVX2=ON `
+            -DGGML_FMA=ON `
+            -DGGML_F16C=ON `
+            -DCRISPASR_BUILD_TESTS=OFF `
+            -DCRISPASR_BUILD_EXAMPLES=OFF `
+            -DCRISPASR_BUILD_SERVER=OFF `
+            -DCRISPASR_OPUS_FETCH=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-libs -j $env:NUMBER_OF_PROCESSORS --target crispasr-lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package (Windows)
+        if: matrix.family == 'windows'
         working-directory: crispasr
         shell: pwsh
         run: |
-          $OUT = "$env:GITHUB_WORKSPACE\release\libcrispasr-windows-x86_64-vulkan"
+          $OUT = "$env:GITHUB_WORKSPACE\release\libcrispasr-${{ matrix.name }}-vulkan"
           New-Item -ItemType Directory -Force "$OUT\bin","$OUT\src\Release","$OUT\ggml\bin","$OUT\ggml\src\Release","$OUT\include","$OUT\ggml\include" | Out-Null
-          # Runtime DLLs: the Vulkan build may keep them in bin\ (Ninja flat
-          # layout) instead of bin\Release, so look in both.
+          # Runtime DLLs: MSVC keeps them in bin\Release (or bin\ for Ninja),
+          # MinGW in bin\.
           foreach ($d in @('build-libs\bin\Release','build-libs\bin')) {
             if (Test-Path $d) {
               Get-ChildItem "$d\*.dll" -ErrorAction SilentlyContinue |
                 Copy-Item -Destination "$OUT\bin\"
             }
           }
-          # ggml backend DLLs (ggml-vulkan, ggml-cpu, ggml-base, ...).
+          # ggml backend DLLs (ggml-vulkan, ggml-cpu-*, ggml-base, ...).
           Get-ChildItem "$OUT\bin" -Filter 'ggml*.dll' -ErrorAction SilentlyContinue |
             Move-Item -Destination "$OUT\ggml\bin\"
-          # Import libraries (.lib) used by the linker; crispasr-sys probes
-          # <dir>\src\Release\*.lib on Windows.
+          # Import libraries: MSVC .lib, MinGW .dll.a / .a.
           foreach ($d in @('build-libs\src\Release','build-libs\src')) {
             if (Test-Path $d) {
-              Get-ChildItem "$d\*.lib" -ErrorAction SilentlyContinue |
+              Get-ChildItem "$d\*.lib","$d\*.dll.a" -ErrorAction SilentlyContinue |
                 Copy-Item -Destination "$OUT\src\Release\"
             }
           }
           foreach ($d in @('build-libs\ggml\src\Release','build-libs\ggml\src')) {
             if (Test-Path $d) {
-              Get-ChildItem "$d\*.lib" -ErrorAction SilentlyContinue |
+              Get-ChildItem "$d\*.lib","$d\*.dll.a" -ErrorAction SilentlyContinue |
                 Copy-Item -Destination "$OUT\ggml\src\Release\"
             }
           }
@@ -207,18 +364,18 @@ jobs:
             throw 'ggml-vulkan DLL/lib missing from the Vulkan package'
           }
           cd "$env:GITHUB_WORKSPACE\release"
-          tar -czf libcrispasr-windows-x86_64-vulkan.tar.gz libcrispasr-windows-x86_64-vulkan
-          Get-Item libcrispasr-windows-x86_64-vulkan.tar.gz | Format-List Name,Length
+          tar -czf "libcrispasr-${{ matrix.name }}-vulkan.tar.gz" "libcrispasr-${{ matrix.name }}-vulkan"
+          Get-Item "libcrispasr-${{ matrix.name }}-vulkan.tar.gz" | Format-List Name,Length
 
       - uses: actions/upload-artifact@v4
         with:
-          name: libcrispasr-windows-x86_64-vulkan
-          path: release/libcrispasr-windows-x86_64-vulkan.tar.gz
+          name: libcrispasr-${{ matrix.name }}-vulkan
+          path: release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz
           if-no-files-found: error
 
-      - name: Attach libcrispasr-windows-x86_64-vulkan.tar.gz to release
+      - name: Attach libcrispasr-${{ matrix.name }}-vulkan.tar.gz to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: release/libcrispasr-windows-x86_64-vulkan.tar.gz
+          files: release/libcrispasr-${{ matrix.name }}-vulkan.tar.gz
           fail_on_unmatched_files: true
