@@ -279,9 +279,16 @@ jobs:
         run: |
           for /f "tokens=*" %%i in ('"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath') do set VSINSTALL=%%i
           call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
+          rem clang references __cpu_model from compiler-rt when ggml probes CPU
+          rem features, and the MSVC linker does not add that runtime itself.
+          rem Copy it somewhere without spaces and put it on the link line.
+          for /f "delims=" %%i in ('clang --print-runtime-dir') do set "CRT_DIR=%%i"
+          if not exist C:\crt mkdir C:\crt
+          copy /y "%CRT_DIR%\clang_rt.builtins-x86_64.lib" C:\crt\
           cmake -S . -B build-libs -G Ninja ^
             -DCMAKE_C_COMPILER=clang ^
             -DCMAKE_CXX_COMPILER=clang++ ^
+            -DCMAKE_SHARED_LINKER_FLAGS="/LIBPATH:C:/crt clang_rt.builtins-x86_64.lib" ^
             -DCMAKE_BUILD_TYPE=Release ^
             -DBUILD_SHARED_LIBS=ON ^
             -DGGML_VULKAN=ON ^
