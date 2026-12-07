@@ -93,12 +93,14 @@ func (a *App) downloadVAD(m VADModel) {
 	dest := filepath.Join(a.modelDir.Peek(), m.Filename)
 	go func() {
 		defer a.downloading.Set(false)
-		_, err := models.Download(context.Background(), m.URL, dest, 0,
-			func(done, total int64) {
+		_, err := models.DownloadTo(context.Background(), m.URL, dest, models.DownloadOptions{
+			SHA256: a.hfSHA256(m.URL),
+			Progress: func(done, total int64) {
 				if total > 0 {
 					a.downloadProgress.Set(float64(done) / float64(total))
 				}
-			})
+			},
+		})
 		if err != nil {
 			a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
 			return
@@ -121,12 +123,14 @@ func (a *App) ensureVADModel(label string) (string, error) {
 		return dest, nil
 	}
 	a.downloadStatus.Set(locales.Downloading())
-	_, err := models.Download(context.Background(), m.URL, dest, 0,
-		func(done, total int64) {
+	_, err := models.DownloadTo(context.Background(), m.URL, dest, models.DownloadOptions{
+		SHA256: a.hfSHA256(m.URL),
+		Progress: func(done, total int64) {
 			if total > 0 {
 				a.downloadProgress.Set(float64(done) / float64(total))
 			}
-		})
+		},
+	})
 	if err != nil {
 		return "", err
 	}

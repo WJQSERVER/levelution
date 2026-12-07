@@ -135,6 +135,7 @@
   "watermarkTextNeeded": "请先输入水印文本",
   "watermarkBitsNeeded": "请填写比特长度（嵌入时会自动记录）",
   "ffprobePath": "ffprobe 路径",
+  "check": "检测",
   "font": "字体",
   "fontSystem": "系统默认",
   "fontMono": "等宽",

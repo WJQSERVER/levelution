@@ -89,14 +89,9 @@ func DownloadTo(ctx context.Context, url, dest string, opts DownloadOptions) (in
 		return 0, fmt.Errorf("download %s: %s", url, resp.Status)
 	}
 
-	// A SHA-256 ETag (Hugging Face's LFS files) proves the file's contents.
+	// Only a hash the caller knows is trusted: Hugging Face's ETag headers
+	// are not always the file's sha256.
 	expected := strings.ToLower(opts.SHA256)
-	if expected == "" {
-		expected = sha256ETag(resp.Header.Get("X-Linked-Etag"))
-	}
-	if expected == "" {
-		expected = sha256ETag(resp.Header.Get("Etag"))
-	}
 
 	var h hash.Hash
 	if expected != "" {
@@ -165,20 +160,6 @@ func DownloadTo(ctx context.Context, url, dest string, opts DownloadOptions) (in
 	}
 	complete = true
 	return written, nil
-}
-
-// sha256ETag reads a sha256 out of an ETag value, "" when it is not one.
-func sha256ETag(v string) string {
-	v = strings.TrimSpace(v)
-	v = strings.TrimPrefix(v, "W/")
-	v = strings.Trim(v, `"`)
-	if len(v) != 64 {
-		return ""
-	}
-	if _, err := hex.DecodeString(v); err != nil {
-		return ""
-	}
-	return strings.ToLower(v)
 }
 
 func hashFile(h hash.Hash, path string) error {

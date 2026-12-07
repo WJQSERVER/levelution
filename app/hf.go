@@ -4,6 +4,7 @@ import (
 	"context"
 	"path"
 	"path/filepath"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -147,6 +148,37 @@ func (a *App) fetchQuantChoices() {
 		}
 		a.quantStatus.Set("")
 	}()
+}
+
+// hfSHA256 looks a file's sha256 up in the Hugging Face metadata, "" when it
+// cannot be known. It is authoritative, unlike the ETag response headers.
+func (a *App) hfSHA256(rawURL string) string {
+	endpoint, repo, revision, file, ok := models.ParseHFURL(rawURL)
+	if !ok {
+		return ""
+	}
+	key := repo + "@" + revision
+	a.hfMu.Lock()
+	files, cached := a.hfCache[key]
+	a.hfMu.Unlock()
+	if !cached {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var err error
+		files, err = models.ListRepoFiles(ctx, endpoint, repo, revision)
+		if err != nil {
+			return ""
+		}
+		a.hfMu.Lock()
+		a.hfCache[key] = files
+		a.hfMu.Unlock()
+	}
+	for _, f := range files {
+		if f.Path == file {
+			return f.SHA256
+		}
+	}
+	return ""
 }
 
 // downloadQuant downloads the chosen quantization of the chosen target,

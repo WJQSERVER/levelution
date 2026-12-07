@@ -47,6 +47,23 @@ func (a *App) refreshMediaTools() {
 	a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg))
 }
 
+// checkMediaTools reports the resolved ffmpeg and its version.
+func (a *App) checkMediaTools() {
+	tool := a.mediaTool()
+	if !tool.Available() {
+		a.mediaToolsStatus.Set(locales.MediaToolsMissing())
+		return
+	}
+	go func() {
+		v, err := tool.Version(context.Background())
+		if err != nil {
+			a.mediaToolsStatus.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg) + " · " + v)
+	}()
+}
+
 // clipOffsetCS is where the transcribed clip starts in the source video.
 func (a *App) clipOffsetCS() int64 {
 	return int64(math.Round(a.clipStart.Peek() * 100))

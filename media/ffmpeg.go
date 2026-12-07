@@ -23,18 +23,29 @@ type Tool struct {
 	FFprobe string
 }
 
-// Find resolves the tools: an explicit path wins, otherwise the PATH.
+// Find resolves the tools: an explicit path that exists wins, otherwise the
+// PATH.
 func Find(ffmpegPath, ffprobePath string) Tool {
 	var t Tool
 	if ffmpegPath != "" {
-		t.FFmpeg = ffmpegPath
-	} else if p, err := exec.LookPath("ffmpeg"); err == nil {
-		t.FFmpeg = p
+		if _, err := os.Stat(ffmpegPath); err == nil {
+			t.FFmpeg = ffmpegPath
+		}
+	}
+	if t.FFmpeg == "" {
+		if p, err := exec.LookPath("ffmpeg"); err == nil {
+			t.FFmpeg = p
+		}
 	}
 	if ffprobePath != "" {
-		t.FFprobe = ffprobePath
-	} else if p, err := exec.LookPath("ffprobe"); err == nil {
-		t.FFprobe = p
+		if _, err := os.Stat(ffprobePath); err == nil {
+			t.FFprobe = ffprobePath
+		}
+	}
+	if t.FFprobe == "" {
+		if p, err := exec.LookPath("ffprobe"); err == nil {
+			t.FFprobe = p
+		}
 	}
 	return t
 }

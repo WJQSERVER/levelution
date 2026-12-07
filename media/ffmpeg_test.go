@@ -132,9 +132,16 @@ func TestCancel(t *testing.T) {
 }
 
 func TestFindExplicitPath(t *testing.T) {
-	tool := Find("/nonexistent/ffmpeg", "")
-	if tool.FFmpeg != "/nonexistent/ffmpeg" {
-		t.Errorf("explicit path = %q", tool.FFmpeg)
+	exe := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if tool := Find(exe, ""); tool.FFmpeg != exe {
+		t.Errorf("explicit path = %q, want %q", tool.FFmpeg, exe)
+	}
+	// A path that does not exist falls back to the PATH.
+	if tool := Find("/nonexistent/ffmpeg", ""); tool.FFmpeg == "/nonexistent/ffmpeg" {
+		t.Errorf("invalid explicit path was kept: %q", tool.FFmpeg)
 	}
 }
 

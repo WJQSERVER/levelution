@@ -164,13 +164,15 @@ func (a *App) downloadBundle(backend string) {
 				continue
 			}
 			base := i
-			_, err := models.Download(context.Background(), art.URL, dest, 0,
-				func(done, total int64) {
+			_, err := models.DownloadTo(context.Background(), art.URL, dest, models.DownloadOptions{
+				SHA256: a.hfSHA256(art.URL),
+				Progress: func(done, total int64) {
 					if total > 0 {
 						frac := (float64(base) + float64(done)/float64(total)) / float64(len(bundle.Artifacts))
 						a.downloadProgress.Set(frac)
 					}
-				})
+				},
+			})
 			if err != nil {
 				a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
 				return
@@ -202,12 +204,14 @@ func (a *App) downloadAligner() {
 			a.downloadStatus.Set(locales.DownloadDone())
 			return
 		}
-		_, err := models.Download(context.Background(), entry.URL, dest, 0,
-			func(done, total int64) {
+		_, err := models.DownloadTo(context.Background(), entry.URL, dest, models.DownloadOptions{
+			SHA256: a.hfSHA256(entry.URL),
+			Progress: func(done, total int64) {
 				if total > 0 {
 					a.downloadProgress.Set(float64(done) / float64(total))
 				}
-			})
+			},
+		})
 		if err != nil {
 			a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
 			return

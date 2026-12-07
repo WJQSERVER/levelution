@@ -1655,6 +1655,18 @@ func (msgs Messages) FfprobePath() string {
 	return Catalog.Format(msgs.locale, "ffprobePath", nil)
 }
 
+// Check says "检测"
+// in the language the app shows.
+func Check() string {
+	return i18n.Say(func(l string) string { return In(l).Check() })
+}
+
+// Check says "检测"
+// in the language of msgs.
+func (msgs Messages) Check() string {
+	return Catalog.Format(msgs.locale, "check", nil)
+}
+
 // Font says "字体"
 // in the language the app shows.
 func Font() string {

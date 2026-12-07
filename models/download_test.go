@@ -301,37 +301,19 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func TestDownloadVerifiesETag(t *testing.T) {
-	payload := payloadOf(1 << 20)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Linked-Etag", `"`+sha256Hex(payload)+`"`)
-		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
-		w.Write(payload)
-	}))
-	defer srv.Close()
-
-	dest := filepath.Join(t.TempDir(), "model.gguf")
-	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := os.ReadFile(dest); !bytes.Equal(got, payload) {
-		t.Fatal("content differs")
-	}
-}
-
 func TestDownloadRejectsBadChecksum(t *testing.T) {
 	payload := payloadOf(1 << 20)
 	corrupt := append([]byte(nil), payload...)
 	corrupt[100] ^= 0xFF
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Linked-Etag", `"`+sha256Hex(payload)+`"`)
 		w.Header().Set("Content-Length", strconv.Itoa(len(corrupt)))
 		w.Write(corrupt)
 	}))
 	defer srv.Close()
 
 	dest := filepath.Join(t.TempDir(), "model.gguf")
-	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err == nil {
+	opts := DownloadOptions{SHA256: sha256Hex(payload)}
+	if _, err := DownloadTo(context.Background(), srv.URL, dest, opts); err == nil {
 		t.Fatal("corrupt download did not fail")
 	}
 	mustNotExist(t, dest)
@@ -364,19 +346,5 @@ func TestDownloadVerifiesExplicitSHA256OnResume(t *testing.T) {
 	}
 	if !bytes.Equal(got, payload) {
 		t.Fatal("resumed content differs")
-	}
-}
-
-func TestDownloadIgnoresNonSHA256ETag(t *testing.T) {
-	payload := payloadOf(1000)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Etag", `"abc123"`)
-		w.Write(payload)
-	}))
-	defer srv.Close()
-
-	dest := filepath.Join(t.TempDir(), "model.gguf")
-	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err != nil {
-		t.Fatal(err)
 	}
 }
