@@ -372,6 +372,19 @@ func TestDiagnoseTool(t *testing.T) {
 	}
 }
 
+func TestPathAnomalies(t *testing.T) {
+	bad := pathAnomaliesFor("windows", `C:\Windows\system32;C:\Program Files\VoukoderPro\:D:\VulkanSDK\Bin;D:\tools`)
+	if len(bad) != 1 || bad[0] != `C:\Program Files\VoukoderPro\:D:\VulkanSDK\Bin` {
+		t.Errorf("anomalies = %q", bad)
+	}
+	if got := pathAnomaliesFor("windows", `D:\tools;C:\Windows`); len(got) != 0 {
+		t.Errorf("normal PATH flagged: %q", got)
+	}
+	if got := pathAnomaliesFor("linux", "/usr/bin:/bin"); got != nil {
+		t.Errorf("linux PATH flagged: %q", got)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

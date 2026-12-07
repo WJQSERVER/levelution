@@ -94,7 +94,37 @@ func diagnoseMediaTools(ffmpegSetting, ffprobeSetting string) string {
 	fmt.Fprintf(&b, "系统: %s/%s, %s\n", runtime.GOOS, runtime.GOARCH, runtime.Version())
 	b.WriteString(diagnoseTool("ffmpeg", ffmpegSetting))
 	b.WriteString(diagnoseTool("ffprobe", ffprobeSetting))
+	if bad := pathAnomalies(); len(bad) > 0 {
+		b.WriteString("\nPATH 异常项（含多余的冒号，整项都会被系统忽略）:\n")
+		for _, e := range bad {
+			fmt.Fprintf(&b, "  %q\n", e)
+		}
+	}
 	return b.String()
+}
+
+// pathAnomalies lists Windows PATH entries with a colon beyond the drive
+// letter, which a program that joins paths with ':' leaves behind: the whole
+// entry then names no directory.
+func pathAnomalies() []string {
+	return pathAnomaliesFor(runtime.GOOS, os.Getenv("PATH"))
+}
+
+func pathAnomaliesFor(goos, pathList string) []string {
+	if goos != "windows" {
+		return nil
+	}
+	var bad []string
+	for _, e := range strings.Split(pathList, ";") {
+		rest := e
+		if len(rest) >= 2 && rest[1] == ':' {
+			rest = rest[2:]
+		}
+		if strings.Contains(rest, ":") {
+			bad = append(bad, e)
+		}
+	}
+	return bad
 }
 
 func diagnoseTool(name, setting string) string {
