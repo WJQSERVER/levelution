@@ -104,24 +104,36 @@ func ListRepoFiles(ctx context.Context, endpoint, repo, revision string) ([]HFFi
 	return files, nil
 }
 
-// quantRe matches a quantization suffix, as ggml names them: -q4_k_m, -q8_0,
+// quantRe matches a quantization token as ggml names them: -q4_k_m, -q8_0,
 // -f16, -bf16, -iq3_xxs.
-var quantRe = regexp.MustCompile(`(?i)[-_.]((?:iq|q)\d+(?:_[a-z0-9]+)*|bf16|f16|f32)$`)
+var quantRe = regexp.MustCompile(`(?i)[-_.]((?:iq|q)\d+(?:_[a-z0-9]+)*|bf16|f16|f32)`)
+
+// shardRe matches a split GGUF's part suffix, -00001-of-00003.
+var shardRe = regexp.MustCompile(`(?i)[-_.]\d+-of-\d+$`)
+
+// stripShard removes a split file's part suffix.
+func stripShard(p string) string {
+	ext := path.Ext(p)
+	stem := strings.TrimSuffix(p, ext)
+	return shardRe.ReplaceAllString(stem, "") + ext
+}
 
 // QuantLevel extracts a file's quantization level as a display label
-// ("Q4_K_M", "F16"), or "" when its name has none.
+// ("Q4_K_M", "F16"), or "" when its name has none. The last quant token wins,
+// so sharded and annotated names still resolve.
 func QuantLevel(p string) string {
-	stem := strings.TrimSuffix(path.Base(p), path.Ext(p))
-	m := quantRe.FindStringSubmatch(stem)
-	if m == nil {
+	stem := strings.TrimSuffix(stripShard(path.Base(p)), path.Ext(p))
+	ms := quantRe.FindAllStringSubmatch(stem, -1)
+	if len(ms) == 0 {
 		return ""
 	}
-	return strings.ToUpper(m[1])
+	return strings.ToUpper(ms[len(ms)-1][1])
 }
 
 // quantBase is the file name with its quantization removed, so files of the
 // same model at different levels share it.
 func quantBase(p string) string {
+	p = stripShard(p)
 	dir, name := path.Split(p)
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
@@ -129,12 +141,12 @@ func quantBase(p string) string {
 	return dir + stem + ext
 }
 
-// QuantChoice is one downloadable quantization of a model file.
+// QuantChoice is one downloadable quantization of a model file: a single
+// file, or every shard of a split model.
 type QuantChoice struct {
-	Label  string
-	Path   string
-	Size   int64
-	SHA256 string
+	Label string
+	Files []HFFile
+	Size  int64
 }
 
 // QuantChoices picks the files that are the same model as registryFile at
@@ -142,8 +154,8 @@ type QuantChoice struct {
 // itself is always included, even when it has no quantization suffix.
 func QuantChoices(files []HFFile, registryFile string) []QuantChoice {
 	base := quantBase(registryFile)
-	seen := map[string]bool{}
-	var out []QuantChoice
+	byLabel := map[string]*QuantChoice{}
+	var order []string
 	for _, f := range files {
 		if quantBase(f.Path) != base {
 			continue
@@ -155,11 +167,20 @@ func QuantChoices(files []HFFile, registryFile string) []QuantChoice {
 			}
 			label = "default"
 		}
-		if seen[label] {
-			continue
+		c, ok := byLabel[label]
+		if !ok {
+			c = &QuantChoice{Label: label}
+			byLabel[label] = c
+			order = append(order, label)
 		}
-		seen[label] = true
-		out = append(out, QuantChoice{Label: label, Path: f.Path, Size: f.Size, SHA256: f.SHA256})
+		c.Files = append(c.Files, f)
+		c.Size += f.Size
+	}
+	out := make([]QuantChoice, 0, len(order))
+	for _, label := range order {
+		c := byLabel[label]
+		sort.Slice(c.Files, func(i, j int) bool { return c.Files[i].Path < c.Files[j].Path })
+		out = append(out, *c)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Size > out[j].Size })
 	return out

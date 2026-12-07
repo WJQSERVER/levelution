@@ -60,7 +60,8 @@ func TestQuantChoices(t *testing.T) {
 	files := []HFFile{
 		{Path: "qwen3-asr-1.7b-f16.gguf", Size: 3400},
 		{Path: "qwen3-asr-1.7b-q8_0.gguf", Size: 1800},
-		{Path: "qwen3-asr-1.7b-q4_k_m.gguf", Size: 1000},
+		{Path: "qwen3-asr-1.7b-q4_k_m-00001-of-00002.gguf", Size: 500},
+		{Path: "qwen3-asr-1.7b-q4_k_m-00002-of-00002.gguf", Size: 500},
 		{Path: "other-model-q4_k.gguf", Size: 900},
 		{Path: "tokenizer.json", Size: 10},
 	}
@@ -73,6 +74,9 @@ func TestQuantChoices(t *testing.T) {
 		if got[i].Label != w {
 			t.Errorf("choice %d = %q, want %q", i, got[i].Label, w)
 		}
+	}
+	if len(got[2].Files) != 2 || got[2].Size != 1000 {
+		t.Errorf("sharded choice = %+v", got[2])
 	}
 
 	// A file without a quantization suffix is still offered.

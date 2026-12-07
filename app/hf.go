@@ -111,9 +111,10 @@ func (a *App) fetchQuantChoices() {
 		// Keep the registry's own file chosen when it has a level.
 		a.quantChoice.Set(choices[0].Label)
 		for _, c := range choices {
-			if c.Path == file {
-				a.quantChoice.Set(c.Label)
-				break
+			for _, f := range c.Files {
+				if f.Path == file {
+					a.quantChoice.Set(c.Label)
+				}
 			}
 		}
 		a.quantStatus.Set("")
@@ -141,25 +142,29 @@ func (a *App) downloadQuant() {
 		a.downloadStatus.Set(locales.ErrorPrefix("无法解析模型地址 " + target.URL))
 		return
 	}
-	url := models.ResolveURL(endpoint, repo, revision, choice.Path)
-	dest := filepath.Join(a.modelDir.Peek(), path.Base(choice.Path))
 
 	a.downloading.Set(true)
 	a.downloadProgress.Set(0)
 	a.downloadStatus.Set(locales.Downloading())
 	go func() {
 		defer a.downloading.Set(false)
-		_, err := models.DownloadTo(context.Background(), url, dest, models.DownloadOptions{
-			SHA256: choice.SHA256,
-			Progress: func(done, total int64) {
-				if total > 0 {
-					a.downloadProgress.Set(float64(done) / float64(total))
-				}
-			},
-		})
-		if err != nil {
-			a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
-			return
+		count := len(choice.Files)
+		for i, f := range choice.Files {
+			url := models.ResolveURL(endpoint, repo, revision, f.Path)
+			dest := filepath.Join(a.modelDir.Peek(), path.Base(f.Path))
+			idx := i
+			_, err := models.DownloadTo(context.Background(), url, dest, models.DownloadOptions{
+				SHA256: f.SHA256,
+				Progress: func(done, total int64) {
+					if total > 0 {
+						a.downloadProgress.Set((float64(idx) + float64(done)/float64(total)) / float64(count))
+					}
+				},
+			})
+			if err != nil {
+				a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
+				return
+			}
 		}
 		a.downloadProgress.Set(1)
 		a.downloadStatus.Set(locales.DownloadDone())

@@ -20,11 +20,12 @@ import (
 	"levelution/models"
 )
 
-// ModelFile is one GGUF file found in the model directory.
+// ModelFile is one model file found in the model directory.
 type ModelFile struct {
 	Path    string
 	Name    string
 	Backend string
+	Quant   string // declared by the GGUF metadata
 	Size    int64
 }
 
@@ -266,6 +267,11 @@ func (a *App) scanModels() {
 			m.Backend = "vad"
 		} else if a.engine != nil {
 			m.Backend = a.engine.Lib().DetectBackend(path)
+		}
+		if !vad && strings.HasSuffix(strings.ToLower(name), ".gguf") {
+			if q, err := models.GGUFQuantLevel(path); err == nil {
+				m.Quant = q
+			}
 		}
 		list = append(list, m)
 	}

@@ -58,7 +58,8 @@ func (a *App) modelsPage() {
 			func() {
 				cols := []ui.TableColumn{
 					{Title: "文件", ID: "name", MinWidth: 240, Sortable: true},
-					{Title: "后端", ID: "backend", Width: 140, Sortable: true},
+					{Title: "后端", ID: "backend", Width: 120, Sortable: true},
+					{Title: "量化", ID: "quant", Width: 100},
 					{Title: "大小", ID: "size", Width: 100},
 				}
 				ui.Table(a.models, func(m ModelFile) string { return m.Path }, cols,
@@ -69,6 +70,8 @@ func (a *App) modelsPage() {
 						case 1:
 							ui.Text(m.Backend)
 						case 2:
+							ui.Text(m.Quant)
+						case 3:
 							ui.Text(formatSize(m.Size))
 						}
 					}).OnActivate(func(m ModelFile) {
