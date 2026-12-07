@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -33,9 +34,7 @@ func Find(ffmpegPath, ffprobePath string) Tool {
 		}
 	}
 	if t.FFmpeg == "" {
-		if p, err := exec.LookPath("ffmpeg"); err == nil {
-			t.FFmpeg = p
-		}
+		t.FFmpeg = lookPath("ffmpeg")
 	}
 	if ffprobePath != "" {
 		if _, err := os.Stat(ffprobePath); err == nil {
@@ -43,11 +42,54 @@ func Find(ffmpegPath, ffprobePath string) Tool {
 		}
 	}
 	if t.FFprobe == "" {
-		if p, err := exec.LookPath("ffprobe"); err == nil {
-			t.FFprobe = p
-		}
+		t.FFprobe = lookPath("ffprobe")
 	}
 	return t
+}
+
+// lookPath finds a command like exec.LookPath, but also tolerates a malformed
+// PATH: on Windows an unbalanced quote makes filepath.SplitList merge every
+// later directory into one entry, hiding working directories such as the
+// WinGet links.
+func lookPath(name string) string {
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+	exts := []string{""}
+	if runtime.GOOS == "windows" {
+		exts = []string{""}
+		for _, e := range strings.Split(os.Getenv("PATHEXT"), ";") {
+			if e != "" {
+				exts = append(exts, e)
+			}
+		}
+		if len(exts) == 1 {
+			exts = append(exts, ".COM", ".EXE", ".BAT", ".CMD")
+		}
+	}
+	for _, dir := range splitPathList(os.Getenv("PATH"), os.PathListSeparator) {
+		for _, ext := range exts {
+			p := filepath.Join(dir, name+ext)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+// splitPathList splits a PATH the way the OS reads it - on every separator,
+// with surrounding quotes and spaces trimmed - rather than quote-aware as
+// filepath.SplitList is on Windows.
+func splitPathList(pathList string, sep rune) []string {
+	var out []string
+	for _, e := range strings.Split(pathList, string(sep)) {
+		e = strings.Trim(strings.TrimSpace(e), `"`)
+		if e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Available reports whether ffmpeg was found.

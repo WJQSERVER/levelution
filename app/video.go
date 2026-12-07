@@ -94,6 +94,9 @@ func diagnoseMediaTools(ffmpegSetting, ffprobeSetting string) string {
 	fmt.Fprintf(&b, "系统: %s/%s, %s\n", runtime.GOOS, runtime.GOARCH, runtime.Version())
 	b.WriteString(diagnoseTool("ffmpeg", ffmpegSetting))
 	b.WriteString(diagnoseTool("ffprobe", ffprobeSetting))
+	if unbalancedQuotes(runtime.GOOS, os.Getenv("PATH")) {
+		b.WriteString("\nPATH 中有奇数个双引号：未闭合的引号会让它之后的所有目录被当成一项。\n")
+	}
 	if bad := pathAnomalies(); len(bad) > 0 {
 		b.WriteString("\nPATH 异常项（含多余的冒号，整项都会被系统忽略）:\n")
 		for _, e := range bad {
@@ -106,6 +109,12 @@ func diagnoseMediaTools(ffmpegSetting, ffprobeSetting string) string {
 // pathAnomalies lists Windows PATH entries with a colon beyond the drive
 // letter, which a program that joins paths with ':' leaves behind: the whole
 // entry then names no directory.
+// unbalancedQuotes reports a Windows PATH with an unmatched double quote,
+// which makes Go's filepath.SplitList merge every later entry into one.
+func unbalancedQuotes(goos, pathList string) bool {
+	return goos == "windows" && strings.Count(pathList, `"`)%2 == 1
+}
+
 func pathAnomalies() []string {
 	return pathAnomaliesFor(runtime.GOOS, os.Getenv("PATH"))
 }

@@ -145,6 +145,34 @@ func TestFindExplicitPath(t *testing.T) {
 	}
 }
 
+func TestSplitPathList(t *testing.T) {
+	// An unbalanced quote: filepath.SplitList would merge the last two.
+	got := splitPathList(`C:\a;"C:\b;C:\c`, ';')
+	want := []string{`C:\a`, `C:\b`, `C:\c`}
+	if len(got) != len(want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("entry %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestLookPathFallback(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "ffmpeg")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A stray quote before the real directory: exec.LookPath may still find
+	// it on Unix, but the fallback must work from the raw PATH too.
+	t.Setenv("PATH", `"`+"nowhere"+string(os.PathListSeparator)+dir)
+	if got := splitPathList(os.Getenv("PATH"), os.PathListSeparator); len(got) == 0 || got[len(got)-1] != dir {
+		t.Fatalf("split = %q", got)
+	}
+}
+
 func TestConcat(t *testing.T) {
 	tool := requireFFmpeg(t)
 	dir := t.TempDir()

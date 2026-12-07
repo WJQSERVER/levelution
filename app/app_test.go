@@ -389,6 +389,18 @@ func TestDiagnoseTool(t *testing.T) {
 	}
 }
 
+func TestUnbalancedQuotes(t *testing.T) {
+	if !unbalancedQuotes("windows", `C:\a;"C:\b;C:\c`) {
+		t.Error("an odd quote count was not detected")
+	}
+	if unbalancedQuotes("windows", `"C:\a";C:\b`) {
+		t.Error("a balanced PATH was flagged")
+	}
+	if unbalancedQuotes("linux", `C:\a;"C:\b`) {
+		t.Error("non-Windows PATH was checked")
+	}
+}
+
 func TestPathAnomalies(t *testing.T) {
 	bad := pathAnomaliesFor("windows", `C:\Windows\system32;C:\Program Files\VoukoderPro\:D:\VulkanSDK\Bin;D:\tools`)
 	if len(bad) != 1 || bad[0] != `C:\Program Files\VoukoderPro\:D:\VulkanSDK\Bin` {
