@@ -127,6 +127,10 @@ func (a *App) settingsPage() {
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.FfprobePath())
 			ui.TextInput(a.ffprobePath).Placeholder("ffprobe").Style(s.Grow(1))
+			ui.Button(locales.ChooseFile()).OnClick(func() {
+				a.pickMediaTool(a.ffprobePath, locales.FfprobePath())
+			})
+			ui.Button(locales.Check()).OnClick(a.checkMediaTools)
 		})
 		ui.Text(a.mediaToolsStatus).Style(mutedStyle)
 		ui.Collapsible(locales.Environment(), a.envOpen, func() {
