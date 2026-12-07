@@ -65,6 +65,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=ON \
             -DGGML_VULKAN=ON \
+            -DGGML_BACKEND_DL=ON \
+            -DGGML_CPU_ALL_VARIANTS=ON \
             -DGGML_OPENBLAS=ON \
             -DGGML_NATIVE=OFF \
             -DGGML_AVX2=ON \
@@ -149,6 +151,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release ^
             -DBUILD_SHARED_LIBS=ON ^
             -DGGML_VULKAN=ON ^
+            -DGGML_BACKEND_DL=ON ^
+            -DGGML_CPU_ALL_VARIANTS=ON ^
             -DGGML_NATIVE=OFF ^
             -DGGML_AVX2=ON ^
             -DGGML_FMA=ON ^
