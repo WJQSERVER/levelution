@@ -133,6 +133,49 @@ func TestClipLength(t *testing.T) {
 	}
 }
 
+func TestLayoutClips(t *testing.T) {
+	starts, total := layoutClips([]EditClip{
+		{Duration: 10},
+		{Duration: 0, In: 2, Out: 5},
+	})
+	if total != 13 || starts[0] != 0 || starts[1] != 10 {
+		t.Errorf("starts %v total %v", starts, total)
+	}
+}
+
+func TestTickStep(t *testing.T) {
+	cases := map[float32]float64{200: 1, 80: 2, 40: 5, 20: 10, 8: 30, 2: 60}
+	for pps, want := range cases {
+		if got := tickStep(pps); got != want {
+			t.Errorf("tickStep(%v) = %v, want %v", pps, got, want)
+		}
+	}
+}
+
+func TestClock(t *testing.T) {
+	if got := clock(75.4); got != "1:15" {
+		t.Errorf("clock(75.4) = %q", got)
+	}
+	if got := clock(-1); got != "0:00" {
+		t.Errorf("clock(-1) = %q", got)
+	}
+}
+
+func TestPeakWindow(t *testing.T) {
+	c := EditClip{In: 1, Out: 3}
+	if from, to := peakWindow(500, c); from != 50 || to != 150 {
+		t.Errorf("window = %d..%d, want 50..150", from, to)
+	}
+	c.Out = 0
+	if from, to := peakWindow(500, c); from != 50 || to != 500 {
+		t.Errorf("open window = %d..%d, want 50..500", from, to)
+	}
+	c.In = 20
+	if from, to := peakWindow(500, c); from != 500 || to != 500 {
+		t.Errorf("beyond window = %d..%d, want 500..500", from, to)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

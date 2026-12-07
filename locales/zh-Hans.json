@@ -67,6 +67,7 @@
   "selectVideoFirst": "请先选择视频文件",
   "ffmpegPath": "ffmpeg 路径",
   "editHeading": "剪辑与拼接",
+  "zoom": "缩放",
   "addClips": "添加片段",
   "moveUp": "上移",
   "moveDown": "下移",

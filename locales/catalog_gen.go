@@ -839,6 +839,18 @@ func (msgs Messages) EditHeading() string {
 	return Catalog.Format(msgs.locale, "editHeading", nil)
 }
 
+// Zoom says "缩放"
+// in the language the app shows.
+func Zoom() string {
+	return i18n.Say(func(l string) string { return In(l).Zoom() })
+}
+
+// Zoom says "缩放"
+// in the language of msgs.
+func (msgs Messages) Zoom() string {
+	return Catalog.Format(msgs.locale, "zoom", nil)
+}
+
 // AddClips says "添加片段"
 // in the language the app shows.
 func AddClips() string {

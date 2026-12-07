@@ -78,6 +78,14 @@ type App struct {
 	editCancel   context.CancelFunc
 	nextClipID   int
 
+	// Timeline.
+	timelineZoom *ui.Signal[float64]
+	playhead     *ui.Signal[float64]
+	waveRevision *ui.Signal[int]
+	waveMu       sync.Mutex
+	waveforms    map[int][]wavePeak
+	scrubbing    bool
+
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
 	mediaInfo     *ui.Signal[string]
@@ -160,6 +168,10 @@ func New() *App {
 		editRunning:      ui.NewSignal(false),
 		editProgress:     ui.NewSignal(0.0),
 		editStatus:       ui.NewSignal(""),
+		timelineZoom:     ui.NewSignal(40.0),
+		playhead:         ui.NewSignal(0.0),
+		waveRevision:     ui.NewSignal(0),
+		waveforms:        map[int][]wavePeak{},
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),

@@ -55,6 +55,7 @@ func (a *App) addClips() {
 		}
 		tool := a.mediaTool()
 		list := a.editClips.Peek()
+		var added []EditClip
 		for _, p := range paths {
 			c := EditClip{Path: p, Name: filepath.Base(p)}
 			if tool.ProbeAvailable() {
@@ -65,8 +66,12 @@ func (a *App) addClips() {
 			a.nextClipID++
 			c.ID = a.nextClipID
 			list = append(list, c)
+			added = append(added, c)
 		}
 		a.editClips.Set(list)
+		for _, c := range added {
+			a.startWaveform(c)
+		}
 	}()
 }
 
@@ -219,6 +224,26 @@ func (a *App) editPage() {
 			ui.Button(locales.MoveUp()).OnClick(func() { a.moveClip(-1) }).Disabled(a.editRunning)
 			ui.Button(locales.MoveDown()).OnClick(func() { a.moveClip(1) }).Disabled(a.editRunning)
 			ui.Button(locales.RemoveClip()).OnClick(a.removeClip).Disabled(a.editRunning)
+		})
+
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.Zoom())
+			ui.Slider(a.timelineZoom, 2, 200).Style(s.Width(200))
+			ui.Textf("%.0f px/s", a.timelineZoom)
+		})
+
+		var timeline ui.Element
+		ui.Box().Ref(&timeline).
+			Style(s.Width(s.Fill), s.Height(timelineHeight())).
+			Draw(func(p *ui.Painter, r ui.Rect) { a.drawTimeline(p, r) }).
+			OnPointer(a.timelinePointer)
+		ui.Effect(func() {
+			a.waveRevision.Get()
+			a.timelineZoom.Get()
+			a.playhead.Get()
+			a.editClips.Get()
+			a.editSelected.Get()
+			timeline.Repaint()
 		})
 
 		ui.Show(func() bool { return len(a.editClips.Get()) == 0 },
