@@ -184,6 +184,7 @@ func (a *App) exportVideo() {
 		a.editProgress.Set(0)
 		a.editStatus.Set(locales.ExportingVideo())
 		err = tool.Concat(ctx, specs, out, media.ConcatOptions{
+			Watermark: a.watermarkSpec(),
 			Progress: func(done, total time.Duration) {
 				if total > 0 {
 					a.editProgress.Set(float64(done) / float64(total))
@@ -211,6 +212,76 @@ func (a *App) cancelEdit() {
 	if cancel != nil {
 		cancel()
 	}
+}
+
+type wmChoice struct{ Code, Label string }
+
+// wmPositionChoices are the watermark placements.
+func wmPositionChoices() []wmChoice {
+	return []wmChoice{
+		{"bottom-right", locales.WmBottomRight()},
+		{"bottom-left", locales.WmBottomLeft()},
+		{"top-right", locales.WmTopRight()},
+		{"top-left", locales.WmTopLeft()},
+		{"center", locales.WmCenter()},
+	}
+}
+
+func wmPositionOptions() []string {
+	cs := wmPositionChoices()
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = c.Label
+	}
+	return out
+}
+
+func wmPositionCode(label string) string {
+	for _, c := range wmPositionChoices() {
+		if c.Label == label {
+			return c.Code
+		}
+	}
+	return "bottom-right"
+}
+
+func wmPositionLabel(code string) string {
+	for _, c := range wmPositionChoices() {
+		if c.Code == code {
+			return c.Label
+		}
+	}
+	return wmPositionChoices()[0].Label
+}
+
+// watermarkSpec is what the export burns in, nil when the watermark is off.
+func (a *App) watermarkSpec() *media.WatermarkSpec {
+	if !a.wmOn.Peek() || a.wmPath.Peek() == "" {
+		return nil
+	}
+	return &media.WatermarkSpec{
+		ImagePath: a.wmPath.Peek(),
+		Position:  wmPositionCode(a.wmPosition.Peek()),
+		Margin:    int(a.wmMargin.Peek()),
+		Opacity:   a.wmOpacity.Peek(),
+	}
+}
+
+func (a *App) pickWatermark() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title: locales.WatermarkImage(),
+			Filters: []mygo.FileFilter{{
+				Name:       "Image",
+				Extensions: []string{"png", "jpg", "jpeg", "webp"},
+			}},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		a.wmPath.Set(paths[0])
+		a.wmOn.Set(true)
+	}()
 }
 
 func (a *App) editPage() {
@@ -283,6 +354,25 @@ func (a *App) editPage() {
 			ui.Text(locales.ClipOut())
 			ui.NumberInput(a.editOut, 0, 36000, 0.1).Style(s.Width(110))
 			ui.Button(locales.ApplyTimes()).OnClick(a.applyClipTimes)
+		})
+
+		ui.Collapsible(locales.Watermark(), a.wmOpen, func() {
+			ui.Switch(a.wmOn, locales.WatermarkEnable())
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.WatermarkImage())
+				ui.TextInput(a.wmPath).Placeholder("logo.png").Style(s.Grow(1))
+				ui.Button(locales.ChooseFile()).OnClick(a.pickWatermark)
+			})
+			ui.Row().Style(rowStyle).Children(func() {
+				ui.Text(locales.WatermarkPosition())
+				ui.Select(a.wmPosition, wmPositionOptions()).Style(s.Width(120))
+				ui.Text(locales.WatermarkOpacity())
+				ui.Slider(a.wmOpacity, 0.05, 1).Style(s.Width(140))
+				ui.Textf("%.2f", a.wmOpacity)
+				ui.Text(locales.WatermarkMargin())
+				ui.Slider(a.wmMargin, 0, 80).Style(s.Width(120))
+				ui.Textf("%.0f", a.wmMargin)
+			})
 		})
 
 		ui.Row().Style(rowStyle).Children(func() {

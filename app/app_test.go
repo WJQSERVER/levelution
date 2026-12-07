@@ -222,6 +222,35 @@ func TestPeakWindow(t *testing.T) {
 	}
 }
 
+func TestWatermarkSpec(t *testing.T) {
+	a := New()
+	if a.watermarkSpec() != nil {
+		t.Error("watermark off but a spec exists")
+	}
+	a.wmOn.Set(true)
+	a.wmPath.Set("/tmp/logo.png")
+	a.wmPosition.Set(wmPositionLabel("top-left"))
+	a.wmOpacity.Set(0.5)
+	a.wmMargin.Set(8)
+	got := a.watermarkSpec()
+	if got == nil || got.ImagePath != "/tmp/logo.png" || got.Position != "top-left" ||
+		got.Margin != 8 || got.Opacity != 0.5 {
+		t.Errorf("spec = %+v", got)
+	}
+	a.wmOn.Set(false)
+	if a.watermarkSpec() != nil {
+		t.Error("disabled watermark still has a spec")
+	}
+}
+
+func TestWmPositionRoundTrip(t *testing.T) {
+	for _, code := range []string{"bottom-right", "bottom-left", "top-right", "top-left", "center"} {
+		if got := wmPositionCode(wmPositionLabel(code)); got != code {
+			t.Errorf("wmPositionCode(wmPositionLabel(%q)) = %q", code, got)
+		}
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

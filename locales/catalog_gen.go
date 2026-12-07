@@ -983,6 +983,138 @@ func (msgs Messages) ExportVideoDone(path string) string {
 	return Catalog.Format(msgs.locale, "exportVideoDone", map[string]any{"path": path})
 }
 
+// Watermark says "水印"
+// in the language the app shows.
+func Watermark() string {
+	return i18n.Say(func(l string) string { return In(l).Watermark() })
+}
+
+// Watermark says "水印"
+// in the language of msgs.
+func (msgs Messages) Watermark() string {
+	return Catalog.Format(msgs.locale, "watermark", nil)
+}
+
+// WatermarkEnable says "启用水印"
+// in the language the app shows.
+func WatermarkEnable() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkEnable() })
+}
+
+// WatermarkEnable says "启用水印"
+// in the language of msgs.
+func (msgs Messages) WatermarkEnable() string {
+	return Catalog.Format(msgs.locale, "watermarkEnable", nil)
+}
+
+// WatermarkImage says "水印图片"
+// in the language the app shows.
+func WatermarkImage() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkImage() })
+}
+
+// WatermarkImage says "水印图片"
+// in the language of msgs.
+func (msgs Messages) WatermarkImage() string {
+	return Catalog.Format(msgs.locale, "watermarkImage", nil)
+}
+
+// WatermarkPosition says "位置"
+// in the language the app shows.
+func WatermarkPosition() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkPosition() })
+}
+
+// WatermarkPosition says "位置"
+// in the language of msgs.
+func (msgs Messages) WatermarkPosition() string {
+	return Catalog.Format(msgs.locale, "watermarkPosition", nil)
+}
+
+// WatermarkOpacity says "透明度"
+// in the language the app shows.
+func WatermarkOpacity() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkOpacity() })
+}
+
+// WatermarkOpacity says "透明度"
+// in the language of msgs.
+func (msgs Messages) WatermarkOpacity() string {
+	return Catalog.Format(msgs.locale, "watermarkOpacity", nil)
+}
+
+// WatermarkMargin says "边距"
+// in the language the app shows.
+func WatermarkMargin() string {
+	return i18n.Say(func(l string) string { return In(l).WatermarkMargin() })
+}
+
+// WatermarkMargin says "边距"
+// in the language of msgs.
+func (msgs Messages) WatermarkMargin() string {
+	return Catalog.Format(msgs.locale, "watermarkMargin", nil)
+}
+
+// WmBottomRight says "右下"
+// in the language the app shows.
+func WmBottomRight() string {
+	return i18n.Say(func(l string) string { return In(l).WmBottomRight() })
+}
+
+// WmBottomRight says "右下"
+// in the language of msgs.
+func (msgs Messages) WmBottomRight() string {
+	return Catalog.Format(msgs.locale, "wmBottomRight", nil)
+}
+
+// WmBottomLeft says "左下"
+// in the language the app shows.
+func WmBottomLeft() string {
+	return i18n.Say(func(l string) string { return In(l).WmBottomLeft() })
+}
+
+// WmBottomLeft says "左下"
+// in the language of msgs.
+func (msgs Messages) WmBottomLeft() string {
+	return Catalog.Format(msgs.locale, "wmBottomLeft", nil)
+}
+
+// WmTopRight says "右上"
+// in the language the app shows.
+func WmTopRight() string {
+	return i18n.Say(func(l string) string { return In(l).WmTopRight() })
+}
+
+// WmTopRight says "右上"
+// in the language of msgs.
+func (msgs Messages) WmTopRight() string {
+	return Catalog.Format(msgs.locale, "wmTopRight", nil)
+}
+
+// WmTopLeft says "左上"
+// in the language the app shows.
+func WmTopLeft() string {
+	return i18n.Say(func(l string) string { return In(l).WmTopLeft() })
+}
+
+// WmTopLeft says "左上"
+// in the language of msgs.
+func (msgs Messages) WmTopLeft() string {
+	return Catalog.Format(msgs.locale, "wmTopLeft", nil)
+}
+
+// WmCenter says "居中"
+// in the language the app shows.
+func WmCenter() string {
+	return i18n.Say(func(l string) string { return In(l).WmCenter() })
+}
+
+// WmCenter says "居中"
+// in the language of msgs.
+func (msgs Messages) WmCenter() string {
+	return Catalog.Format(msgs.locale, "wmCenter", nil)
+}
+
 // FfprobePath says "ffprobe 路径"
 // in the language the app shows.
 func FfprobePath() string {

@@ -33,6 +33,12 @@ type prefs struct {
 
 	FFmpegPath  string `json:"ffmpeg_path"`
 	FFprobePath string `json:"ffprobe_path"`
+
+	WatermarkOn       bool    `json:"watermark_on"`
+	WatermarkPath     string  `json:"watermark_path"`
+	WatermarkPosition string  `json:"watermark_position"`
+	WatermarkOpacity  float64 `json:"watermark_opacity"`
+	WatermarkMargin   float64 `json:"watermark_margin"`
 }
 
 func defaultPrefs() prefs {
@@ -120,49 +126,59 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 	var p prefs
 	if tracked {
 		p = prefs{
-			Threads:        a.threads.Get(),
-			UseGPU:         a.useGPU.Get(),
-			FlashAttention: a.flashAttn.Get(),
-			GPULayers:      a.gpuLayers.Get(),
-			Language:       a.language.Get(),
-			VADOn:          a.vadOn.Get(),
-			VADModel:       a.vadModel.Get(),
-			VADThreshold:   a.vadThreshold.Get(),
-			VADMinSpeech:   a.vadMinSpeech.Get(),
-			VADMinSilence:  a.vadMinSilence.Get(),
-			VADSpeechPad:   a.vadPad.Get(),
-			AutoChunk:      a.autoChunk.Get(),
-			Hotwords:       a.hotwords.Get(),
-			AlignOffsetSec: a.alignOffset.Get(),
-			Denoise:        a.denoise.Get(),
-			Appearance:     appearanceCode(a.appearance.Get()),
-			FontFamily:     fontFamilyOf(a.fontChoice.Get()),
-			FontPath:       a.fontPath.Get(),
-			FFmpegPath:     a.ffmpegPath.Get(),
-			FFprobePath:    a.ffprobePath.Get(),
+			Threads:           a.threads.Get(),
+			UseGPU:            a.useGPU.Get(),
+			FlashAttention:    a.flashAttn.Get(),
+			GPULayers:         a.gpuLayers.Get(),
+			Language:          a.language.Get(),
+			VADOn:             a.vadOn.Get(),
+			VADModel:          a.vadModel.Get(),
+			VADThreshold:      a.vadThreshold.Get(),
+			VADMinSpeech:      a.vadMinSpeech.Get(),
+			VADMinSilence:     a.vadMinSilence.Get(),
+			VADSpeechPad:      a.vadPad.Get(),
+			AutoChunk:         a.autoChunk.Get(),
+			Hotwords:          a.hotwords.Get(),
+			AlignOffsetSec:    a.alignOffset.Get(),
+			Denoise:           a.denoise.Get(),
+			Appearance:        appearanceCode(a.appearance.Get()),
+			FontFamily:        fontFamilyOf(a.fontChoice.Get()),
+			FontPath:          a.fontPath.Get(),
+			FFmpegPath:        a.ffmpegPath.Get(),
+			FFprobePath:       a.ffprobePath.Get(),
+			WatermarkOn:       a.wmOn.Get(),
+			WatermarkPath:     a.wmPath.Get(),
+			WatermarkPosition: wmPositionCode(a.wmPosition.Get()),
+			WatermarkOpacity:  a.wmOpacity.Get(),
+			WatermarkMargin:   a.wmMargin.Get(),
 		}
 		return p
 	}
 	return prefs{
-		Threads:        a.threads.Peek(),
-		UseGPU:         a.useGPU.Peek(),
-		FlashAttention: a.flashAttn.Peek(),
-		GPULayers:      a.gpuLayers.Peek(),
-		Language:       a.language.Peek(),
-		VADOn:          a.vadOn.Peek(),
-		VADModel:       a.vadModel.Peek(),
-		VADThreshold:   a.vadThreshold.Peek(),
-		VADMinSpeech:   a.vadMinSpeech.Peek(),
-		VADMinSilence:  a.vadMinSilence.Peek(),
-		VADSpeechPad:   a.vadPad.Peek(),
-		AutoChunk:      a.autoChunk.Peek(),
-		Hotwords:       a.hotwords.Peek(),
-		AlignOffsetSec: a.alignOffset.Peek(),
-		Denoise:        a.denoise.Peek(),
-		Appearance:     appearanceCode(a.appearance.Peek()),
-		FontFamily:     fontFamilyOf(a.fontChoice.Peek()),
-		FontPath:       a.fontPath.Peek(),
-		FFmpegPath:     a.ffmpegPath.Peek(),
-		FFprobePath:    a.ffprobePath.Peek(),
+		Threads:           a.threads.Peek(),
+		UseGPU:            a.useGPU.Peek(),
+		FlashAttention:    a.flashAttn.Peek(),
+		GPULayers:         a.gpuLayers.Peek(),
+		Language:          a.language.Peek(),
+		VADOn:             a.vadOn.Peek(),
+		VADModel:          a.vadModel.Peek(),
+		VADThreshold:      a.vadThreshold.Peek(),
+		VADMinSpeech:      a.vadMinSpeech.Peek(),
+		VADMinSilence:     a.vadMinSilence.Peek(),
+		VADSpeechPad:      a.vadPad.Peek(),
+		AutoChunk:         a.autoChunk.Peek(),
+		Hotwords:          a.hotwords.Peek(),
+		AlignOffsetSec:    a.alignOffset.Peek(),
+		Denoise:           a.denoise.Peek(),
+		Appearance:        appearanceCode(a.appearance.Peek()),
+		FontFamily:        fontFamilyOf(a.fontChoice.Peek()),
+		FontPath:          a.fontPath.Peek(),
+		FFmpegPath:        a.ffmpegPath.Peek(),
+		FFprobePath:       a.ffprobePath.Peek(),
+		WatermarkOn:       a.wmOn.Peek(),
+		WatermarkPath:     a.wmPath.Peek(),
+		WatermarkPosition: wmPositionCode(a.wmPosition.Peek()),
+		WatermarkOpacity:  a.wmOpacity.Peek(),
+		WatermarkMargin:   a.wmMargin.Peek(),
 	}
 }

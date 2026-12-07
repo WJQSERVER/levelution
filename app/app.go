@@ -67,6 +67,12 @@ type App struct {
 	burnCancel       context.CancelFunc
 
 	// Edit page.
+	wmOpen       *ui.Signal[bool]
+	wmOn         *ui.Signal[bool]
+	wmPath       *ui.Signal[string]
+	wmPosition   *ui.Signal[string]
+	wmOpacity    *ui.Signal[float64]
+	wmMargin     *ui.Signal[float64]
 	editClips    *ui.Signal[[]EditClip]
 	editSelected *ui.Signal[int]
 	editIn       *ui.Signal[float64]
@@ -168,6 +174,12 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		wmOpen:           ui.NewSignal(false),
+		wmOn:             ui.NewSignal(p.WatermarkOn),
+		wmPath:           ui.NewSignal(p.WatermarkPath),
+		wmPosition:       ui.NewSignal(wmPositionLabel(p.WatermarkPosition)),
+		wmOpacity:        ui.NewSignal(p.WatermarkOpacity),
+		wmMargin:         ui.NewSignal(p.WatermarkMargin),
 		editClips:        newSliceSignal[EditClip](),
 		editSelected:     ui.NewSignal(0),
 		editIn:           ui.NewSignal(0.0),
