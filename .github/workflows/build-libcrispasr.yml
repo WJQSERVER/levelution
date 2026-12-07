@@ -32,7 +32,7 @@ env:
   CRISPASR_REF: v0.8.56
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: '2G'
-  LLVM_VERSION: '23.1.0'
+  LLVM_VERSION: '23.1.7'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -216,9 +216,11 @@ jobs:
         if: matrix.family == 'windows' && matrix.compiler == 'clang-23' && steps.llvm-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${{ env.LLVM_VERSION }}/LLVM-${{ env.LLVM_VERSION }}-win64.exe"
-          Invoke-WebRequest -Uri $url -OutFile llvm-installer.exe
-          Start-Process -FilePath .\llvm-installer.exe -ArgumentList '/S' -Wait
+          # The 23.x Windows release is an MSI (the old -win64.exe is gone).
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-${{ env.LLVM_VERSION }}/LLVM-${{ env.LLVM_VERSION }}-win64.msi"
+          $msi = Join-Path $PWD "llvm-installer.msi"
+          Invoke-WebRequest -Uri $url -OutFile $msi
+          Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait
 
       - name: Expose LLVM (Windows clang-23)
         if: matrix.family == 'windows' && matrix.compiler == 'clang-23'
