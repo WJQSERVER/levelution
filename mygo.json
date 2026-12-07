@@ -3,5 +3,13 @@
   "identifier": "dev.wjqserver.levelution",
   "version": "0.0.3",
   "out": "build",
-  "i18n": { "dir": "locales", "source": "zh-Hans" }
+  "i18n": {
+    "dir": "locales",
+    "source": "zh-Hans"
+  },
+  "updates": {
+    "publicKey": "sOnUTckVBzmqzfYTbcPF1IL10CDN1DJ/GSQb8Mz4VlQ=",
+    "github": "WJQSERVER/levelution",
+    "tagPrefix": "v"
+  }
 }

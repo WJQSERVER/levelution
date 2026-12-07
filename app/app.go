@@ -68,6 +68,13 @@ type App struct {
 	burnCancelMu     sync.Mutex
 	burnCancel       context.CancelFunc
 
+	// Updates.
+	updateStatus     *ui.Signal[string]
+	updateVersion    *ui.Signal[string]
+	updateChecking   *ui.Signal[bool]
+	updateInstalling *ui.Signal[bool]
+	updateProgress   *ui.Signal[float64]
+
 	// Export encoding and presets.
 	encOpen         *ui.Signal[bool]
 	encVideoCodec   *ui.Signal[string]
@@ -217,6 +224,11 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		updateStatus:     ui.NewSignal(""),
+		updateVersion:    ui.NewSignal(""),
+		updateChecking:   ui.NewSignal(false),
+		updateInstalling: ui.NewSignal(false),
+		updateProgress:   ui.NewSignal(0.0),
 		encOpen:          ui.NewSignal(false),
 		encVideoCodec:    ui.NewSignal("H.264"),
 		encCRF:           ui.NewSignal(20.0),

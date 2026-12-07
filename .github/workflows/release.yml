@@ -51,6 +51,9 @@ jobs:
           cp -P libs/libcrispasr-*/lib/* resources/
 
       - name: Build and package
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build
 
       - uses: actions/upload-artifact@v4
@@ -58,10 +61,12 @@ jobs:
           name: levelution-linux-amd64
           # The tar.gz already holds the binary, desktop entry, icons and
           # install script; the deb and rpm are the installable packages.
+          # update-*.json is what the in-app updater reads.
           path: |
             build/linux-amd64/*.tar.gz
             build/linux-amd64/*.deb
             build/linux-amd64/*.rpm
+            build/linux-amd64/update-*.json
           if-no-files-found: error
 
   windows:
@@ -101,6 +106,9 @@ jobs:
           }
 
       - name: Build and package
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: go tool mygo build
 
       - name: Make the portable archive
@@ -118,6 +126,7 @@ jobs:
           name: levelution-windows-amd64
           path: |
             build/windows-amd64/*setup*.exe
+            build/windows-amd64/update-*.json
             build/levelution-windows-amd64-portable.zip
           if-no-files-found: error
 

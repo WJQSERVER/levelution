@@ -340,6 +340,12 @@ func TestAlignerVariants(t *testing.T) {
 	}
 }
 
+func TestAppVersionOutsideApp(t *testing.T) {
+	if got := appVersion(); got != "" {
+		t.Errorf("appVersion outside the app = %q, want empty", got)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

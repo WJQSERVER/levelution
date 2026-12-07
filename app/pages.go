@@ -91,6 +91,7 @@ func (a *App) settingsPage() {
 	a.loadFontFamilies()
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Text(locales.SettingsHeading()).Style(headingStyle)
+		a.updateSection()
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.Appearance())

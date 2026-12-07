@@ -1667,6 +1667,114 @@ func (msgs Messages) Check() string {
 	return Catalog.Format(msgs.locale, "check", nil)
 }
 
+// AppVersion says "版本"
+// in the language the app shows.
+func AppVersion() string {
+	return i18n.Say(func(l string) string { return In(l).AppVersion() })
+}
+
+// AppVersion says "版本"
+// in the language of msgs.
+func (msgs Messages) AppVersion() string {
+	return Catalog.Format(msgs.locale, "appVersion", nil)
+}
+
+// CheckUpdate says "检查更新"
+// in the language the app shows.
+func CheckUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).CheckUpdate() })
+}
+
+// CheckUpdate says "检查更新"
+// in the language of msgs.
+func (msgs Messages) CheckUpdate() string {
+	return Catalog.Format(msgs.locale, "checkUpdate", nil)
+}
+
+// InstallUpdate says "下载并安装"
+// in the language the app shows.
+func InstallUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).InstallUpdate() })
+}
+
+// InstallUpdate says "下载并安装"
+// in the language of msgs.
+func (msgs Messages) InstallUpdate() string {
+	return Catalog.Format(msgs.locale, "installUpdate", nil)
+}
+
+// CheckingUpdate says "正在检查更新…"
+// in the language the app shows.
+func CheckingUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).CheckingUpdate() })
+}
+
+// CheckingUpdate says "正在检查更新…"
+// in the language of msgs.
+func (msgs Messages) CheckingUpdate() string {
+	return Catalog.Format(msgs.locale, "checkingUpdate", nil)
+}
+
+// UpToDate says "已是最新版本"
+// in the language the app shows.
+func UpToDate() string {
+	return i18n.Say(func(l string) string { return In(l).UpToDate() })
+}
+
+// UpToDate says "已是最新版本"
+// in the language of msgs.
+func (msgs Messages) UpToDate() string {
+	return Catalog.Format(msgs.locale, "upToDate", nil)
+}
+
+// UpdateAvailable says "发现新版本 {version}"
+// in the language the app shows.
+func UpdateAvailable(version string) string {
+	return i18n.Say(func(l string) string { return In(l).UpdateAvailable(version) })
+}
+
+// UpdateAvailable says "发现新版本 {version}"
+// in the language of msgs.
+func (msgs Messages) UpdateAvailable(version string) string {
+	return Catalog.Format(msgs.locale, "updateAvailable", map[string]any{"version": version})
+}
+
+// DownloadingUpdate says "正在下载更新…"
+// in the language the app shows.
+func DownloadingUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).DownloadingUpdate() })
+}
+
+// DownloadingUpdate says "正在下载更新…"
+// in the language of msgs.
+func (msgs Messages) DownloadingUpdate() string {
+	return Catalog.Format(msgs.locale, "downloadingUpdate", nil)
+}
+
+// UpdateInstalled says "更新已安装，正在重启…"
+// in the language the app shows.
+func UpdateInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateInstalled() })
+}
+
+// UpdateInstalled says "更新已安装，正在重启…"
+// in the language of msgs.
+func (msgs Messages) UpdateInstalled() string {
+	return Catalog.Format(msgs.locale, "updateInstalled", nil)
+}
+
+// UpdateUnavailable says "当前安装方式不支持自动更新"
+// in the language the app shows.
+func UpdateUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateUnavailable() })
+}
+
+// UpdateUnavailable says "当前安装方式不支持自动更新"
+// in the language of msgs.
+func (msgs Messages) UpdateUnavailable() string {
+	return Catalog.Format(msgs.locale, "updateUnavailable", nil)
+}
+
 // Font says "字体"
 // in the language the app shows.
 func Font() string {
