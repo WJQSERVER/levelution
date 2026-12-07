@@ -695,13 +695,13 @@ func (msgs Messages) AppearanceDark() string {
 	return Catalog.Format(msgs.locale, "appearanceDark", nil)
 }
 
-// MediaToolsMissing says "未找到 ffmpeg，视频功能不可用"
+// MediaToolsMissing says "未找到 ffmpeg：请选择它的路径，或重新启动应用（PATH 在启动时读取）"
 // in the language the app shows.
 func MediaToolsMissing() string {
 	return i18n.Say(func(l string) string { return In(l).MediaToolsMissing() })
 }
 
-// MediaToolsMissing says "未找到 ffmpeg，视频功能不可用"
+// MediaToolsMissing says "未找到 ffmpeg：请选择它的路径，或重新启动应用（PATH 在启动时读取）"
 // in the language of msgs.
 func (msgs Messages) MediaToolsMissing() string {
 	return Catalog.Format(msgs.locale, "mediaToolsMissing", nil)

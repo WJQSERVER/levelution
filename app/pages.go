@@ -120,6 +120,9 @@ func (a *App) settingsPage() {
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.FfmpegPath())
 			ui.TextInput(a.ffmpegPath).Placeholder("ffmpeg").Style(s.Grow(1))
+			ui.Button(locales.ChooseFile()).OnClick(func() {
+				a.pickMediaTool(a.ffmpegPath, locales.FfmpegPath())
+			})
 		})
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.FfprobePath())

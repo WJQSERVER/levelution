@@ -55,7 +55,7 @@
   "appearanceSystem": "跟随系统",
   "appearanceLight": "浅色",
   "appearanceDark": "深色",
-  "mediaToolsMissing": "未找到 ffmpeg，视频功能不可用",
+  "mediaToolsMissing": "未找到 ffmpeg：请选择它的路径，或重新启动应用（PATH 在启动时读取）",
   "mediaToolsOK": "ffmpeg：{path}",
   "extractingAudio": "正在提取音频…",
   "clipStart": "片段起点（秒）",

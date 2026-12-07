@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 
 	"levelution/audio"
 	"levelution/locales"
@@ -45,6 +46,21 @@ func (a *App) refreshMediaTools() {
 		return
 	}
 	a.mediaToolsStatus.Set(locales.MediaToolsOK(tool.FFmpeg))
+}
+
+// pickMediaTool asks for an ffmpeg/ffprobe executable and stores its path.
+func (a *App) pickMediaTool(target *ui.Signal[string], title string) {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Title:   title,
+			Filters: []mygo.FileFilter{{Name: "Executable", Extensions: []string{"exe", "*"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		target.Set(paths[0])
+		a.refreshMediaTools()
+	}()
 }
 
 // checkMediaTools reports the resolved ffmpeg and its version.
