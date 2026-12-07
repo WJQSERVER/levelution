@@ -184,6 +184,7 @@ func (a *App) exportVideo() {
 		a.editProgress.Set(0)
 		a.editStatus.Set(locales.ExportingVideo())
 		err = tool.Concat(ctx, specs, out, media.ConcatOptions{
+			Decode:    a.decodeOptions(),
 			Encode:    a.encodeOptions(),
 			Watermark: a.watermarkSpec(),
 			Video:     a.videoFilters(),

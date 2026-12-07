@@ -119,6 +119,33 @@ func TestEncodeOptionDefaults(t *testing.T) {
 	}
 }
 
+func TestDecodeOptionsArgs(t *testing.T) {
+	if got := (DecodeOptions{}).args(); len(got) != 0 {
+		t.Errorf("software decode args = %q", got)
+	}
+	got := DecodeOptions{HWAccel: "qsv", Decoder: "h264_qsv"}.args()
+	want := []string{"-hwaccel", "qsv", "-c:v", "h264_qsv"}
+	if len(got) != len(want) {
+		t.Fatalf("args = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("arg %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestConcatUnknownHWAccel(t *testing.T) {
+	tool := requireFFmpeg(t)
+	dir := t.TempDir()
+	video := makeVideo(t, tool, dir)
+	err := tool.Concat(context.Background(), []ClipSpec{{Path: video}},
+		filepath.Join(dir, "x.mp4"), ConcatOptions{Decode: DecodeOptions{HWAccel: "definitely-not-real"}})
+	if err == nil {
+		t.Error("an unknown hwaccel did not fail")
+	}
+}
+
 func TestCancel(t *testing.T) {
 	tool := requireFFmpeg(t)
 	dir := t.TempDir()

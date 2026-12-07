@@ -1259,6 +1259,42 @@ func (msgs Messages) VideoCodec() string {
 	return Catalog.Format(msgs.locale, "videoCodec", nil)
 }
 
+// DecodeAccel says "解码加速"
+// in the language the app shows.
+func DecodeAccel() string {
+	return i18n.Say(func(l string) string { return In(l).DecodeAccel() })
+}
+
+// DecodeAccel says "解码加速"
+// in the language of msgs.
+func (msgs Messages) DecodeAccel() string {
+	return Catalog.Format(msgs.locale, "decodeAccel", nil)
+}
+
+// DecodeHint says "只影响解码；编码器仍按上方设置"
+// in the language the app shows.
+func DecodeHint() string {
+	return i18n.Say(func(l string) string { return In(l).DecodeHint() })
+}
+
+// DecodeHint says "只影响解码；编码器仍按上方设置"
+// in the language of msgs.
+func (msgs Messages) DecodeHint() string {
+	return Catalog.Format(msgs.locale, "decodeHint", nil)
+}
+
+// HwOff says "关闭"
+// in the language the app shows.
+func HwOff() string {
+	return i18n.Say(func(l string) string { return In(l).HwOff() })
+}
+
+// HwOff says "关闭"
+// in the language of msgs.
+func (msgs Messages) HwOff() string {
+	return Catalog.Format(msgs.locale, "hwOff", nil)
+}
+
 // EncoderPreset says "编码预设"
 // in the language the app shows.
 func EncoderPreset() string {

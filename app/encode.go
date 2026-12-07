@@ -29,6 +29,51 @@ var (
 	channelOptions     = []string{"1", "2"}
 )
 
+// hwChoices are the decoder accelerations offered. Encoding is configured
+// separately, so any of these can be paired with any encoder.
+func hwChoices() []struct{ Code, Label string } {
+	return []struct{ Code, Label string }{
+		{"", locales.HwOff()},
+		{"cuda", "CUDA"},
+		{"qsv", "QSV"},
+		{"vaapi", "VAAPI"},
+		{"d3d11va", "D3D11VA"},
+		{"vulkan", "Vulkan"},
+	}
+}
+
+func hwOptions() []string {
+	cs := hwChoices()
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = c.Label
+	}
+	return out
+}
+
+func hwCode(label string) string {
+	for _, c := range hwChoices() {
+		if c.Label == label {
+			return c.Code
+		}
+	}
+	return ""
+}
+
+func hwLabel(code string) string {
+	for _, c := range hwChoices() {
+		if c.Code == code {
+			return c.Label
+		}
+	}
+	return hwChoices()[0].Label
+}
+
+// decodeOptions reads the decoder choice.
+func (a *App) decodeOptions() media.DecodeOptions {
+	return media.DecodeOptions{HWAccel: hwCode(a.decHW.Peek())}
+}
+
 func videoCodecKey(label string) string {
 	if label == "H.265" {
 		return "h265"
@@ -211,6 +256,11 @@ func (a *App) encodeSection() {
 			ui.Textf("%.0f", a.encCRF)
 			ui.Text(locales.EncoderPreset())
 			ui.Select(a.encPreset, encoderPresets).Style(s.Width(110))
+		})
+		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.DecodeAccel())
+			ui.Select(a.decHW, hwOptions()).Style(s.Width(110))
+			ui.Text(locales.DecodeHint()).Style(mutedStyle)
 		})
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.Resolution())

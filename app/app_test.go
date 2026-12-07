@@ -414,6 +414,23 @@ func TestPathAnomalies(t *testing.T) {
 	}
 }
 
+func TestDecodeOptions(t *testing.T) {
+	a := New()
+	if o := a.decodeOptions(); o.HWAccel != "" {
+		t.Errorf("default decode = %+v", o)
+	}
+	a.decHW.Set(hwLabel("vaapi"))
+	if o := a.decodeOptions(); o.HWAccel != "vaapi" {
+		t.Errorf("decode = %+v", o)
+	}
+	if got := hwCode(hwLabel("qsv")); got != "qsv" {
+		t.Errorf("hw round trip = %q", got)
+	}
+	if got := hwCode("nonsense"); got != "" {
+		t.Errorf("unknown label = %q", got)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

@@ -33,6 +33,7 @@ type prefs struct {
 	FFmpegPath  string `json:"ffmpeg_path"`
 	FFprobePath string `json:"ffprobe_path"`
 
+	DecodeHW          string  `json:"decode_hw"` // "", cuda, qsv, vaapi, ...
 	WatermarkOn       bool    `json:"watermark_on"`
 	WatermarkPath     string  `json:"watermark_path"`
 	WatermarkPosition string  `json:"watermark_position"`
@@ -118,6 +119,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 			FontPath:          a.fontPath.Get(),
 			FFmpegPath:        a.ffmpegPath.Get(),
 			FFprobePath:       a.ffprobePath.Get(),
+			DecodeHW:          hwCode(a.decHW.Get()),
 			WatermarkOn:       a.wmOn.Get(),
 			WatermarkPath:     a.wmPath.Get(),
 			WatermarkPosition: wmPositionCode(a.wmPosition.Get()),
@@ -147,6 +149,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 		FontPath:          a.fontPath.Peek(),
 		FFmpegPath:        a.ffmpegPath.Peek(),
 		FFprobePath:       a.ffprobePath.Peek(),
+		DecodeHW:          hwCode(a.decHW.Peek()),
 		WatermarkOn:       a.wmOn.Peek(),
 		WatermarkPath:     a.wmPath.Peek(),
 		WatermarkPosition: wmPositionCode(a.wmPosition.Peek()),

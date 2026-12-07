@@ -198,6 +198,7 @@ func (t Tool) ExtractAudio(ctx context.Context, in, out string, opts ExtractOpti
 
 // BurnOptions configures subtitle burn-in.
 type BurnOptions struct {
+	Decode   DecodeOptions
 	CRF      int           // 0 uses 20
 	Preset   string        // "" uses "medium"
 	Duration time.Duration // the video's length, for progress (0 = unknown)
@@ -234,12 +235,13 @@ func (t Tool) BurnSubtitles(ctx context.Context, video, subtitle, out string, op
 	if err := copyFile(subtitle, sub); err != nil {
 		return err
 	}
-	args := []string{
-		"-hide_banner", "-nostdin", "-y",
+	args := []string{"-hide_banner", "-nostdin", "-y"}
+	args = append(args, opts.Decode.args()...)
+	args = append(args,
 		"-i", filepath.Base(vid),
-		"-vf", "subtitles=" + filepath.Base(sub),
+		"-vf", "subtitles="+filepath.Base(sub),
 		"-c:v", "libx264", "-crf", strconv.Itoa(crf), "-preset", preset,
-	}
+	)
 	if strings.EqualFold(filepath.Ext(out), ".mp4") {
 		args = append(args, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart")
 	} else {

@@ -47,6 +47,25 @@ func overlayPosition(pos string, margin int) string {
 	}
 }
 
+// DecodeOptions configures the video decoder independently of the encoder,
+// so one can be on the GPU while the other is on the CPU.
+type DecodeOptions struct {
+	HWAccel string // "" = software; "cuda", "qsv", "vaapi", "d3d11va", "vulkan", ...
+	Decoder string // optional explicit decoder, e.g. "h264_qsv"
+}
+
+// args are the options passed before the input.
+func (o DecodeOptions) args() []string {
+	var args []string
+	if o.HWAccel != "" {
+		args = append(args, "-hwaccel", o.HWAccel)
+	}
+	if o.Decoder != "" {
+		args = append(args, "-c:v", o.Decoder)
+	}
+	return args
+}
+
 // EncodeOptions configures the encoders. Zero values pick the defaults:
 // H.264, CRF 20, the veryfast preset, AAC 192k at 48 kHz stereo, the first
 // clip's size and 30 fps.
@@ -113,6 +132,7 @@ func (o EncodeOptions) audioChannels() int {
 
 // ConcatOptions configures a concatenation.
 type ConcatOptions struct {
+	Decode    DecodeOptions
 	Encode    EncodeOptions
 	Watermark *WatermarkSpec
 	Video     *VideoFilters // applied to each clip before scaling
@@ -182,7 +202,7 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 		}
 		out := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
-		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, enc, opts.Watermark, opts.Video,
+		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, opts.Decode, enc, opts.Watermark, opts.Video,
 			func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
@@ -217,12 +237,13 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 // normalizePart re-encodes one clip to the common format of the concat, with
 // the watermark burned in when one is set.
 func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time.Duration,
-	out string, width, height, fps int, enc EncodeOptions, wm *WatermarkSpec, video *VideoFilters,
+	out string, width, height, fps int, dec DecodeOptions, enc EncodeOptions, wm *WatermarkSpec, video *VideoFilters,
 	progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
 	if c.In > 0 {
 		args = append(args, "-ss", formatSeconds(c.In))
 	}
+	args = append(args, dec.args()...)
 	args = append(args, "-i", c.Path)
 
 	// A clip without a picture gets a black one, and one without sound gets

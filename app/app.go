@@ -79,6 +79,7 @@ type App struct {
 
 	// Export encoding and presets.
 	encOpen         *ui.Signal[bool]
+	decHW           *ui.Signal[string]
 	encVideoCodec   *ui.Signal[string]
 	encCRF          *ui.Signal[float64]
 	encPreset       *ui.Signal[string]
@@ -234,6 +235,7 @@ func New() *App {
 		updateInstalling: ui.NewSignal(false),
 		updateProgress:   ui.NewSignal(0.0),
 		encOpen:          ui.NewSignal(false),
+		decHW:            ui.NewSignal(hwLabel(p.DecodeHW)),
 		encVideoCodec:    ui.NewSignal("H.264"),
 		encCRF:           ui.NewSignal(20.0),
 		encPreset:        ui.NewSignal("veryfast"),
