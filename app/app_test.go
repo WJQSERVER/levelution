@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -248,6 +249,26 @@ func TestWmPositionRoundTrip(t *testing.T) {
 		if got := wmPositionCode(wmPositionLabel(code)); got != code {
 			t.Errorf("wmPositionCode(wmPositionLabel(%q)) = %q", code, got)
 		}
+	}
+}
+
+func TestVideoFiltersMapping(t *testing.T) {
+	a := New()
+	if a.videoFilters() != nil {
+		t.Error("default effects should be off")
+	}
+	a.veBrightness.Set(0.2)
+	f := a.videoFilters()
+	if f == nil || f.Brightness != 0.2 {
+		t.Fatalf("filters = %+v", f)
+	}
+	a.veRotate.Set("90°")
+	if got := a.videoFilters().Rotate90; got != 1 {
+		t.Errorf("turns = %d, want 1", got)
+	}
+	a.veFadeIn.Set(1.5)
+	if got := a.videoFilters().FadeIn; got != 1500*time.Millisecond {
+		t.Errorf("fade in = %v", got)
 	}
 }
 

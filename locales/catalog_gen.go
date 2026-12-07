@@ -1223,6 +1223,150 @@ func (msgs Messages) ImageWmExtracted(text string) string {
 	return Catalog.Format(msgs.locale, "imageWmExtracted", map[string]any{"text": text})
 }
 
+// VideoEffects says "视频效果"
+// in the language the app shows.
+func VideoEffects() string {
+	return i18n.Say(func(l string) string { return In(l).VideoEffects() })
+}
+
+// VideoEffects says "视频效果"
+// in the language of msgs.
+func (msgs Messages) VideoEffects() string {
+	return Catalog.Format(msgs.locale, "videoEffects", nil)
+}
+
+// Brightness says "亮度"
+// in the language the app shows.
+func Brightness() string {
+	return i18n.Say(func(l string) string { return In(l).Brightness() })
+}
+
+// Brightness says "亮度"
+// in the language of msgs.
+func (msgs Messages) Brightness() string {
+	return Catalog.Format(msgs.locale, "brightness", nil)
+}
+
+// Contrast says "对比度"
+// in the language the app shows.
+func Contrast() string {
+	return i18n.Say(func(l string) string { return In(l).Contrast() })
+}
+
+// Contrast says "对比度"
+// in the language of msgs.
+func (msgs Messages) Contrast() string {
+	return Catalog.Format(msgs.locale, "contrast", nil)
+}
+
+// Saturation says "饱和度"
+// in the language the app shows.
+func Saturation() string {
+	return i18n.Say(func(l string) string { return In(l).Saturation() })
+}
+
+// Saturation says "饱和度"
+// in the language of msgs.
+func (msgs Messages) Saturation() string {
+	return Catalog.Format(msgs.locale, "saturation", nil)
+}
+
+// Blur says "模糊"
+// in the language the app shows.
+func Blur() string {
+	return i18n.Say(func(l string) string { return In(l).Blur() })
+}
+
+// Blur says "模糊"
+// in the language of msgs.
+func (msgs Messages) Blur() string {
+	return Catalog.Format(msgs.locale, "blur", nil)
+}
+
+// Sharpen says "锐化"
+// in the language the app shows.
+func Sharpen() string {
+	return i18n.Say(func(l string) string { return In(l).Sharpen() })
+}
+
+// Sharpen says "锐化"
+// in the language of msgs.
+func (msgs Messages) Sharpen() string {
+	return Catalog.Format(msgs.locale, "sharpen", nil)
+}
+
+// VideoDenoise says "降噪"
+// in the language the app shows.
+func VideoDenoise() string {
+	return i18n.Say(func(l string) string { return In(l).VideoDenoise() })
+}
+
+// VideoDenoise says "降噪"
+// in the language of msgs.
+func (msgs Messages) VideoDenoise() string {
+	return Catalog.Format(msgs.locale, "videoDenoise", nil)
+}
+
+// Rotate says "旋转"
+// in the language the app shows.
+func Rotate() string {
+	return i18n.Say(func(l string) string { return In(l).Rotate() })
+}
+
+// Rotate says "旋转"
+// in the language of msgs.
+func (msgs Messages) Rotate() string {
+	return Catalog.Format(msgs.locale, "rotate", nil)
+}
+
+// FlipH says "水平翻转"
+// in the language the app shows.
+func FlipH() string {
+	return i18n.Say(func(l string) string { return In(l).FlipH() })
+}
+
+// FlipH says "水平翻转"
+// in the language of msgs.
+func (msgs Messages) FlipH() string {
+	return Catalog.Format(msgs.locale, "flipH", nil)
+}
+
+// FlipV says "垂直翻转"
+// in the language the app shows.
+func FlipV() string {
+	return i18n.Say(func(l string) string { return In(l).FlipV() })
+}
+
+// FlipV says "垂直翻转"
+// in the language of msgs.
+func (msgs Messages) FlipV() string {
+	return Catalog.Format(msgs.locale, "flipV", nil)
+}
+
+// FadeIn says "淡入（秒）"
+// in the language the app shows.
+func FadeIn() string {
+	return i18n.Say(func(l string) string { return In(l).FadeIn() })
+}
+
+// FadeIn says "淡入（秒）"
+// in the language of msgs.
+func (msgs Messages) FadeIn() string {
+	return Catalog.Format(msgs.locale, "fadeIn", nil)
+}
+
+// FadeOut says "淡出（秒）"
+// in the language the app shows.
+func FadeOut() string {
+	return i18n.Say(func(l string) string { return In(l).FadeOut() })
+}
+
+// FadeOut says "淡出（秒）"
+// in the language of msgs.
+func (msgs Messages) FadeOut() string {
+	return Catalog.Format(msgs.locale, "fadeOut", nil)
+}
+
 // WatermarkTextNeeded says "请先输入水印文本"
 // in the language the app shows.
 func WatermarkTextNeeded() string {

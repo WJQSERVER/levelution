@@ -66,6 +66,20 @@ type App struct {
 	burnCancelMu     sync.Mutex
 	burnCancel       context.CancelFunc
 
+	// Video effects.
+	veOpen       *ui.Signal[bool]
+	veBrightness *ui.Signal[float64]
+	veContrast   *ui.Signal[float64]
+	veSaturation *ui.Signal[float64]
+	veBlur       *ui.Signal[float64]
+	veSharpen    *ui.Signal[float64]
+	veDenoise    *ui.Signal[bool]
+	veRotate     *ui.Signal[string]
+	veFlipH      *ui.Signal[bool]
+	veFlipV      *ui.Signal[bool]
+	veFadeIn     *ui.Signal[float64]
+	veFadeOut    *ui.Signal[float64]
+
 	// Blind image watermark.
 	iwOpen     *ui.Signal[bool]
 	iwImage    *ui.Signal[string]
@@ -183,6 +197,18 @@ func New() *App {
 		clipEnd:          ui.NewSignal(0.0),
 		videoProgress:    ui.NewSignal(0.0),
 		videoRunning:     ui.NewSignal(false),
+		veOpen:           ui.NewSignal(false),
+		veBrightness:     ui.NewSignal(0.0),
+		veContrast:       ui.NewSignal(1.0),
+		veSaturation:     ui.NewSignal(1.0),
+		veBlur:           ui.NewSignal(0.0),
+		veSharpen:        ui.NewSignal(0.0),
+		veDenoise:        ui.NewSignal(false),
+		veRotate:         ui.NewSignal("0°"),
+		veFlipH:          ui.NewSignal(false),
+		veFlipV:          ui.NewSignal(false),
+		veFadeIn:         ui.NewSignal(0.0),
+		veFadeOut:        ui.NewSignal(0.0),
 		iwOpen:           ui.NewSignal(false),
 		iwImage:          ui.NewSignal(""),
 		iwText:           ui.NewSignal(""),

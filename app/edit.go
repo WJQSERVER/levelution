@@ -185,6 +185,7 @@ func (a *App) exportVideo() {
 		a.editStatus.Set(locales.ExportingVideo())
 		err = tool.Concat(ctx, specs, out, media.ConcatOptions{
 			Watermark: a.watermarkSpec(),
+			Video:     a.videoFilters(),
 			Progress: func(done, total time.Duration) {
 				if total > 0 {
 					a.editProgress.Set(float64(done) / float64(total))
@@ -393,6 +394,7 @@ func (a *App) editPage() {
 				return fmt.Sprintf("共 %d 个片段，总时长 %.1f s", len(a.editClips.Get()), total)
 			}).Style(mutedStyle)
 
+			a.videoEffectsSection()
 			a.blindWatermarkSection()
 		})
 	})

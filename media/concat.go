@@ -54,6 +54,7 @@ type ConcatOptions struct {
 	FPS       int // 0 uses 30
 	CRF       int // 0 uses 20
 	Watermark *WatermarkSpec
+	Video     *VideoFilters // applied to each clip before scaling
 	Progress  ProgressFunc
 }
 
@@ -123,7 +124,7 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 		}
 		out := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
-		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, crf, opts.Watermark,
+		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, crf, opts.Watermark, opts.Video,
 			func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
@@ -158,7 +159,8 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 // normalizePart re-encodes one clip to the common format of the concat, with
 // the watermark burned in when one is set.
 func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time.Duration,
-	out string, width, height, fps, crf int, wm *WatermarkSpec, progress ProgressFunc) error {
+	out string, width, height, fps, crf int, wm *WatermarkSpec, video *VideoFilters,
+	progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
 	if c.In > 0 {
 		args = append(args, "-ss", formatSeconds(c.In))
@@ -191,8 +193,15 @@ func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time
 		args = append(args, "-t", formatSeconds(dur))
 	}
 
+	// The effect chain runs first: geometry filters such as crop must see
+	// the clip's own size, before the common scaling below.
 	scale := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p",
 		width, height, width, height, fps)
+	if video != nil {
+		if fx := video.Filter(dur); fx != "" {
+			scale = fx + "," + scale
+		}
+	}
 	if wmIdx >= 0 {
 		opacity := wm.Opacity
 		if opacity <= 0 {
