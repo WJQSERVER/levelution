@@ -185,3 +185,33 @@ func QuantChoices(files []HFFile, registryFile string) []QuantChoice {
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Size > out[j].Size })
 	return out
 }
+
+// RepoQuantChoices groups a repository's GGUF files by model and returns the
+// quantizations of the model with the most files (the largest on a tie), for
+// repositories the registry does not point at.
+func RepoQuantChoices(files []HFFile) []QuantChoice {
+	groups := map[string][]HFFile{}
+	for _, f := range files {
+		if !strings.HasSuffix(strings.ToLower(f.Path), ".gguf") {
+			continue
+		}
+		b := quantBase(f.Path)
+		groups[b] = append(groups[b], f)
+	}
+	var best string
+	var bestN int
+	var bestSize int64
+	for b, fs := range groups {
+		var size int64
+		for _, f := range fs {
+			size += f.Size
+		}
+		if len(fs) > bestN || (len(fs) == bestN && (size > bestSize || (size == bestSize && b < best))) {
+			best, bestN, bestSize = b, len(fs), size
+		}
+	}
+	if best == "" {
+		return nil
+	}
+	return QuantChoices(files, groups[best][0].Path)
+}

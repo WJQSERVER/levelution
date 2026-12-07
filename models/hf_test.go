@@ -86,6 +86,25 @@ func TestQuantChoices(t *testing.T) {
 	}
 }
 
+func TestRepoQuantChoices(t *testing.T) {
+	files := []HFFile{
+		{Path: "cohere-transcribe-2-nano-f16.gguf", Size: 918},
+		{Path: "cohere-transcribe-2-nano-q4_k.gguf", Size: 283},
+		{Path: "cohere-transcribe-2-nano-q8_0.gguf", Size: 504},
+		{Path: "cohere-transcribe-2-q4_k-down-q5_k.gguf", Size: 1314},
+		{Path: "README.md", Size: 7},
+	}
+	got := RepoQuantChoices(files)
+	if len(got) != 3 {
+		t.Fatalf("choices = %+v", got)
+	}
+	for i, want := range []string{"F16", "Q8_0", "Q4_K"} {
+		if got[i].Label != want {
+			t.Errorf("choice %d = %q, want %q", i, got[i].Label, want)
+		}
+	}
+}
+
 func TestListRepoFiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/models/cstr/demo/tree/main" || r.URL.Query().Get("recursive") != "1" {

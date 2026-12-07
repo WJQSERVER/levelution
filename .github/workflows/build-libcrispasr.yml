@@ -28,7 +28,7 @@ on:
 env:
   # Pinned CrispASR revision. Bump deliberately; the dispatch input can
   # override it for a one-off build without editing this file.
-  CRISPASR_REF: v0.8.56
+  CRISPASR_REF: v0.8.57
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: '2G'
 

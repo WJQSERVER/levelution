@@ -12,28 +12,45 @@ import (
 	"levelution/models"
 )
 
-// quantTarget is a model the user can download at another quantization.
+// quantTarget is a model the user can download at a chosen quantization.
 type quantTarget struct {
 	Label string
 	URL   string // a Hugging Face resolve URL from the registry
+	Repo  string // a Hugging Face repo, for models the registry does not know
 }
 
-// quantTargets are the registry entries that offer several quantizations.
+// resolveTarget gives the Hugging Face coordinates of a target, and the file
+// the registry points at ("" for a whole-repo target).
+func resolveTarget(t quantTarget) (endpoint, repo, revision, file string, ok bool) {
+	if t.URL != "" {
+		return models.ParseHFURL(t.URL)
+	}
+	if t.Repo != "" {
+		return "https://huggingface.co", t.Repo, "main", "", true
+	}
+	return "", "", "", "", false
+}
+
+// quantTargets are the models that offer several quantizations: the registry
+// entries, and the Cohere 2 repos the registry has no entries for yet.
 func (a *App) quantTargets() []quantTarget {
-	if a.engine == nil {
-		return nil
-	}
-	lib := a.engine.Lib()
 	var out []quantTarget
-	if bundle, ok := lib.DefaultBundle("qwen3"); ok && len(bundle.Artifacts) > 0 {
-		out = append(out, quantTarget{Label: "Qwen3-ASR", URL: bundle.Artifacts[0].URL})
+	if a.engine != nil {
+		lib := a.engine.Lib()
+		if bundle, ok := lib.DefaultBundle("qwen3"); ok && len(bundle.Artifacts) > 0 {
+			out = append(out, quantTarget{Label: "Qwen3-ASR", URL: bundle.Artifacts[0].URL})
+		}
+		if entry, ok := lib.Lookup("qwen3-forced-aligner"); ok {
+			out = append(out, quantTarget{Label: "Qwen3 对齐器", URL: entry.URL})
+		}
+		if entry, ok := lib.Lookup("wav2vec2-aligner-ja"); ok {
+			out = append(out, quantTarget{Label: "Wav2Vec2 (ja)", URL: entry.URL})
+		}
 	}
-	if entry, ok := lib.Lookup("qwen3-forced-aligner"); ok {
-		out = append(out, quantTarget{Label: "Qwen3 对齐器", URL: entry.URL})
-	}
-	if entry, ok := lib.Lookup("wav2vec2-aligner-ja"); ok {
-		out = append(out, quantTarget{Label: "Wav2Vec2 (ja)", URL: entry.URL})
-	}
+	out = append(out,
+		quantTarget{Label: "Cohere 2", Repo: "cstr/cohere-transcribe-2.0-GGUF"},
+		quantTarget{Label: "Cohere 2 Nano", Repo: "cstr/cohere-transcribe-2.0-nano-GGUF"},
+	)
 	return out
 }
 
@@ -46,7 +63,7 @@ func (a *App) quantTargetOptions() []string {
 	return out
 }
 
-func (a *App) quantTargetURL(label string) (quantTarget, bool) {
+func (a *App) quantTargetByLabel(label string) (quantTarget, bool) {
 	for _, t := range a.quantTargets() {
 		if t.Label == label {
 			return t, true
@@ -76,13 +93,13 @@ func (a *App) chooseQuant(label string) (models.QuantChoice, bool) {
 // fetchQuantChoices asks Hugging Face which quantizations a target has. It
 // runs when the target changes; the repository listing is cached in memory.
 func (a *App) fetchQuantChoices() {
-	target, ok := a.quantTargetURL(a.quantTarget.Peek())
+	target, ok := a.quantTargetByLabel(a.quantTarget.Peek())
 	if !ok {
 		return
 	}
-	endpoint, repo, revision, file, ok := models.ParseHFURL(target.URL)
+	endpoint, repo, revision, file, ok := resolveTarget(target)
 	if !ok {
-		a.quantStatus.Set(locales.ErrorPrefix("无法解析模型地址 " + target.URL))
+		a.quantStatus.Set(locales.ErrorPrefix("无法解析模型地址 " + target.Label))
 		return
 	}
 	a.quantStatus.Set(locales.FetchingQuants())
@@ -105,7 +122,12 @@ func (a *App) fetchQuantChoices() {
 			a.hfCache[cacheKey] = files
 			a.hfMu.Unlock()
 		}
-		choices := models.QuantChoices(files, file)
+		var choices []models.QuantChoice
+		if file != "" {
+			choices = models.QuantChoices(files, file)
+		} else {
+			choices = models.RepoQuantChoices(files)
+		}
 		a.quantChoices.Set(choices)
 		if len(choices) == 0 {
 			a.quantStatus.Set(locales.NoQuantChoices())
@@ -130,7 +152,7 @@ func (a *App) downloadQuant() {
 	if a.downloading.Peek() {
 		return
 	}
-	target, ok := a.quantTargetURL(a.quantTarget.Peek())
+	target, ok := a.quantTargetByLabel(a.quantTarget.Peek())
 	if !ok {
 		a.downloadStatus.Set(locales.ErrorPrefix("未选择模型"))
 		return
@@ -140,9 +162,9 @@ func (a *App) downloadQuant() {
 		a.downloadStatus.Set(locales.ErrorPrefix("未选择量化等级"))
 		return
 	}
-	endpoint, repo, revision, _, ok := models.ParseHFURL(target.URL)
+	endpoint, repo, revision, _, ok := resolveTarget(target)
 	if !ok {
-		a.downloadStatus.Set(locales.ErrorPrefix("无法解析模型地址 " + target.URL))
+		a.downloadStatus.Set(locales.ErrorPrefix("无法解析模型地址 " + target.Label))
 		return
 	}
 
