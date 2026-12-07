@@ -17,6 +17,7 @@ import (
 
 	"levelution/crispasr"
 	"levelution/locales"
+	"levelution/models"
 )
 
 // ModelFile is one GGUF file found in the model directory.
@@ -78,6 +79,14 @@ type App struct {
 	downloadProgress *ui.Signal[float64]
 	downloadStatus   *ui.Signal[string]
 
+	// Quantization choice for the model downloads.
+	quantTarget  *ui.Signal[string]
+	quantChoice  *ui.Signal[string]
+	quantChoices *ui.Signal[[]models.QuantChoice]
+	quantStatus  *ui.Signal[string]
+	hfMu         sync.Mutex
+	hfCache      map[string][]models.HFFile
+
 	saveMu    sync.Mutex
 	saveTimer *time.Timer
 }
@@ -124,6 +133,11 @@ func New() *App {
 		downloading:      ui.NewSignal(false),
 		downloadProgress: ui.NewSignal(0.0),
 		downloadStatus:   ui.NewSignal(""),
+		quantTarget:      ui.NewSignal(""),
+		quantChoice:      ui.NewSignal(""),
+		quantChoices:     newSliceSignal[models.QuantChoice](),
+		quantStatus:      ui.NewSignal(""),
+		hfCache:          map[string][]models.HFFile{},
 	}
 
 	lib, path, err := crispasr.LoadDefault()
@@ -138,6 +152,9 @@ func New() *App {
 	}
 	if a.modelDir.Peek() == "" {
 		a.modelDir.Set(defaultModelDir())
+	}
+	if ts := a.quantTargets(); len(ts) > 0 {
+		a.quantTarget.Set(ts[0].Label)
 	}
 	a.scanModels()
 	return a

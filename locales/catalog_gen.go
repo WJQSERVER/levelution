@@ -419,6 +419,54 @@ func (msgs Messages) DownloadDone() string {
 	return Catalog.Format(msgs.locale, "downloadDone", nil)
 }
 
+// QuantLevel says "量化等级"
+// in the language the app shows.
+func QuantLevel() string {
+	return i18n.Say(func(l string) string { return In(l).QuantLevel() })
+}
+
+// QuantLevel says "量化等级"
+// in the language of msgs.
+func (msgs Messages) QuantLevel() string {
+	return Catalog.Format(msgs.locale, "quantLevel", nil)
+}
+
+// Download says "下载"
+// in the language the app shows.
+func Download() string {
+	return i18n.Say(func(l string) string { return In(l).Download() })
+}
+
+// Download says "下载"
+// in the language of msgs.
+func (msgs Messages) Download() string {
+	return Catalog.Format(msgs.locale, "download", nil)
+}
+
+// FetchingQuants says "正在获取量化列表…"
+// in the language the app shows.
+func FetchingQuants() string {
+	return i18n.Say(func(l string) string { return In(l).FetchingQuants() })
+}
+
+// FetchingQuants says "正在获取量化列表…"
+// in the language of msgs.
+func (msgs Messages) FetchingQuants() string {
+	return Catalog.Format(msgs.locale, "fetchingQuants", nil)
+}
+
+// NoQuantChoices says "没有可用的量化文件"
+// in the language the app shows.
+func NoQuantChoices() string {
+	return i18n.Say(func(l string) string { return In(l).NoQuantChoices() })
+}
+
+// NoQuantChoices says "没有可用的量化文件"
+// in the language of msgs.
+func (msgs Messages) NoQuantChoices() string {
+	return Catalog.Format(msgs.locale, "noQuantChoices", nil)
+}
+
 // Vad says "VAD 分段"
 // in the language the app shows.
 func Vad() string {

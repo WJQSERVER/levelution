@@ -1,0 +1,166 @@
+package models
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+// HFFile is one file of a Hugging Face repository.
+type HFFile struct {
+	Path   string
+	Size   int64
+	SHA256 string // LFS sha256, "" when the file is not stored in LFS
+}
+
+// ParseHFURL splits a Hugging Face resolve URL
+// (https://huggingface.co/<repo>/resolve/<revision>/<file>) into its
+// endpoint, repository, revision and file.
+func ParseHFURL(raw string) (endpoint, repo, revision, file string, ok bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "", "", "", "", false
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	for i := 2; i < len(parts)-1; i++ {
+		if parts[i] != "resolve" {
+			continue
+		}
+		repo = strings.Join(parts[:i], "/")
+		revision = parts[i+1]
+		file = strings.Join(parts[i+2:], "/")
+		if repo == "" || revision == "" || file == "" {
+			return "", "", "", "", false
+		}
+		return u.Scheme + "://" + u.Host, repo, revision, file, true
+	}
+	return "", "", "", "", false
+}
+
+// ResolveURL is the URL of a file at a revision.
+func ResolveURL(endpoint, repo, revision, file string) string {
+	if endpoint == "" {
+		endpoint = "https://huggingface.co"
+	}
+	return endpoint + "/" + repo + "/resolve/" + revision + "/" + file
+}
+
+type hfEntry struct {
+	Type string `json:"type"`
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+	LFS  *struct {
+		OID  string `json:"oid"`
+		Size int64  `json:"size"`
+	} `json:"lfs"`
+}
+
+// ListRepoFiles lists the files of a repository at a revision, with the
+// sha256 of the files Hugging Face stores in LFS.
+func ListRepoFiles(ctx context.Context, endpoint, repo, revision string) ([]HFFile, error) {
+	if endpoint == "" {
+		endpoint = "https://huggingface.co"
+	}
+	u := endpoint + "/api/models/" + repo + "/tree/" + url.PathEscape(revision) + "?recursive=1"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("hugging face: %s: %s", repo, resp.Status)
+	}
+	var entries []hfEntry
+	// A repository's file list is large but bounded; refuse to buffer a
+	// runaway response.
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&entries); err != nil {
+		return nil, err
+	}
+	files := make([]HFFile, 0, len(entries))
+	for _, e := range entries {
+		if e.Type != "file" {
+			continue
+		}
+		f := HFFile{Path: e.Path, Size: e.Size}
+		if e.LFS != nil {
+			f.SHA256 = e.LFS.OID
+			if e.LFS.Size > 0 {
+				f.Size = e.LFS.Size
+			}
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+// quantRe matches a quantization suffix, as ggml names them: -q4_k_m, -q8_0,
+// -f16, -bf16, -iq3_xxs.
+var quantRe = regexp.MustCompile(`(?i)[-_.]((?:iq|q)\d+(?:_[a-z0-9]+)*|bf16|f16|f32)$`)
+
+// QuantLevel extracts a file's quantization level as a display label
+// ("Q4_K_M", "F16"), or "" when its name has none.
+func QuantLevel(p string) string {
+	stem := strings.TrimSuffix(path.Base(p), path.Ext(p))
+	m := quantRe.FindStringSubmatch(stem)
+	if m == nil {
+		return ""
+	}
+	return strings.ToUpper(m[1])
+}
+
+// quantBase is the file name with its quantization removed, so files of the
+// same model at different levels share it.
+func quantBase(p string) string {
+	dir, name := path.Split(p)
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	stem = quantRe.ReplaceAllString(stem, "")
+	return dir + stem + ext
+}
+
+// QuantChoice is one downloadable quantization of a model file.
+type QuantChoice struct {
+	Label  string
+	Path   string
+	Size   int64
+	SHA256 string
+}
+
+// QuantChoices picks the files that are the same model as registryFile at
+// other quantization levels, heaviest (best quality) first. registryFile
+// itself is always included, even when it has no quantization suffix.
+func QuantChoices(files []HFFile, registryFile string) []QuantChoice {
+	base := quantBase(registryFile)
+	seen := map[string]bool{}
+	var out []QuantChoice
+	for _, f := range files {
+		if quantBase(f.Path) != base {
+			continue
+		}
+		label := QuantLevel(f.Path)
+		if label == "" {
+			if f.Path != registryFile {
+				continue
+			}
+			label = "default"
+		}
+		if seen[label] {
+			continue
+		}
+		seen[label] = true
+		out = append(out, QuantChoice{Label: label, Path: f.Path, Size: f.Size, SHA256: f.SHA256})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Size > out[j].Size })
+	return out
+}

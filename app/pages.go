@@ -45,6 +45,12 @@ func (a *App) modelsPage() {
 				}).OnClick(func() { a.downloadVAD(vm) }).Disabled(a.downloading)
 			}
 		})
+
+		ui.Show(func() bool { return a.engine != nil }, func() {
+			ui.Watch(func() string { return a.quantTarget.Get() },
+				func(string, string) { a.fetchQuantChoices() })
+			a.quantSection()
+		})
 		ui.Text(a.downloadStatus).Style(mutedStyle)
 
 		ui.Show(func() bool { return len(a.models.Get()) == 0 },

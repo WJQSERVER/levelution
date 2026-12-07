@@ -3,6 +3,8 @@ package models
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -187,7 +189,9 @@ func TestDownloadResume(t *testing.T) {
 	half := len(payload) / 2
 
 	var served atomic.Int64
+	done := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(done)
 		cw := &countingWriter{ResponseWriter: w, n: &served}
 		http.ServeContent(cw, r, "model.gguf", time.Time{}, bytes.NewReader(payload))
 	}))
@@ -206,6 +210,7 @@ func TestDownloadResume(t *testing.T) {
 	if n != int64(len(payload)) {
 		t.Fatalf("wrote %d bytes, want %d", n, len(payload))
 	}
+	<-done // the handler's last counter update may trail the client's last read
 	if got := served.Load(); got != int64(len(payload)-half) {
 		t.Fatalf("server served %d bytes, want %d (Range not honored)", got, len(payload)-half)
 	}
@@ -228,7 +233,9 @@ func TestDownloadResumeIgnored(t *testing.T) {
 	half := len(payload) / 2
 
 	var served atomic.Int64
+	done := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(done)
 		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
 		n, _ := w.Write(payload)
 		served.Add(int64(n))
@@ -247,6 +254,7 @@ func TestDownloadResumeIgnored(t *testing.T) {
 	if n != int64(len(payload)) {
 		t.Fatalf("wrote %d bytes, want %d", n, len(payload))
 	}
+	<-done
 	if got := served.Load(); got != int64(len(payload)) {
 		t.Fatalf("server served %d bytes, want a full refetch of %d", got, len(payload))
 	}
@@ -285,5 +293,90 @@ func TestDownloadCompletePart(t *testing.T) {
 	mustNotExist(t, dest+".part")
 	if len(calls) != 1 || calls[0].done != int64(len(payload)) || calls[0].total != int64(len(payload)) {
 		t.Fatalf("progress = %+v, want one call with done=total=%d", calls, len(payload))
+	}
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestDownloadVerifiesETag(t *testing.T) {
+	payload := payloadOf(1 << 20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Linked-Etag", `"`+sha256Hex(payload)+`"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		w.Write(payload)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "model.gguf")
+	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(dest); !bytes.Equal(got, payload) {
+		t.Fatal("content differs")
+	}
+}
+
+func TestDownloadRejectsBadChecksum(t *testing.T) {
+	payload := payloadOf(1 << 20)
+	corrupt := append([]byte(nil), payload...)
+	corrupt[100] ^= 0xFF
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Linked-Etag", `"`+sha256Hex(payload)+`"`)
+		w.Header().Set("Content-Length", strconv.Itoa(len(corrupt)))
+		w.Write(corrupt)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "model.gguf")
+	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err == nil {
+		t.Fatal("corrupt download did not fail")
+	}
+	mustNotExist(t, dest)
+	mustNotExist(t, dest+".part")
+}
+
+func TestDownloadVerifiesExplicitSHA256OnResume(t *testing.T) {
+	payload := payloadOf(1 << 20)
+	half := len(payload) / 2
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Range") != "bytes="+strconv.Itoa(half)+"-" {
+			t.Errorf("range = %q", r.Header.Get("Range"))
+		}
+		w.Header().Set("Content-Range", "bytes "+strconv.Itoa(half)+"-"+strconv.Itoa(len(payload)-1)+"/"+strconv.Itoa(len(payload)))
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write(payload[half:])
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "model.gguf")
+	if err := os.WriteFile(dest+".part", payload[:half], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DownloadTo(context.Background(), srv.URL, dest, DownloadOptions{SHA256: sha256Hex(payload)}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatal("resumed content differs")
+	}
+}
+
+func TestDownloadIgnoresNonSHA256ETag(t *testing.T) {
+	payload := payloadOf(1000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Etag", `"abc123"`)
+		w.Write(payload)
+	}))
+	defer srv.Close()
+
+	dest := filepath.Join(t.TempDir(), "model.gguf")
+	if _, err := Download(context.Background(), srv.URL, dest, 0, nil); err != nil {
+		t.Fatal(err)
 	}
 }
