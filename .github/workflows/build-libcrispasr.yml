@@ -157,8 +157,13 @@ jobs:
           find build-libs/src -maxdepth 1 -name 'lib*.so*' \( -type f -o -type l \) \
             ! -name 'libcrispasr*' -exec cp -P {} "$OUT/src/" \;
           # ggml backend modules (ggml-vulkan, ggml-cpu-*, ggml-base, ggml-blas).
-          find build-libs/ggml/src -name 'libggml*.so*' \( -type f -o -type l \) \
-            -exec cp -P {} "$OUT/ggml/src/" \;
+          # With GGML_BACKEND_DL the plugins are written to build-libs/bin;
+          # without it they stay under build-libs/ggml/src.
+          for d in build-libs/ggml/src build-libs/bin; do
+            [ -d "$d" ] || continue
+            find "$d" -maxdepth 1 -name 'libggml*.so*' \( -type f -o -type l \) \
+              -exec cp -P {} "$OUT/ggml/src/" \;
+          done
           test -n "$(find "$OUT/ggml/src" -name 'libggml-vulkan.so*' -print -quit)" || {
             echo "::error::libggml-vulkan.so missing from the Vulkan bundle"; exit 1; }
           # Flatten into lib/, rewrite RUNPATH to $ORIGIN, bundle the non-system
