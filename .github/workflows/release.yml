@@ -126,6 +126,7 @@ jobs:
           name: levelution-windows-amd64
           path: |
             build/windows-amd64/*setup*.exe
+            build/windows-amd64/*.tar.gz
             build/windows-amd64/update-*.json
             build/levelution-windows-amd64-portable.zip
           if-no-files-found: error
