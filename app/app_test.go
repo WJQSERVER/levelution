@@ -75,6 +75,17 @@ func TestExportFallsBackToWords(t *testing.T) {
 	}
 }
 
+func TestFontChoices(t *testing.T) {
+	for _, code := range []string{"system", "mono", "custom"} {
+		if got := fontCode(fontLabel(code)); got != code {
+			t.Errorf("fontCode(fontLabel(%q)) = %q", code, got)
+		}
+	}
+	if got := fontCode("nonsense"); got != "system" {
+		t.Errorf("unknown label maps to %q, want system", got)
+	}
+}
+
 func TestFormatHelpers(t *testing.T) {
 	if got := formatTime(0); got != "00:00.00" {
 		t.Errorf("formatTime(0) = %q", got)

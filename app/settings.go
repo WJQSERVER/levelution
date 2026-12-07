@@ -27,7 +27,9 @@ type prefs struct {
 	AlignOffsetSec float64 `json:"align_offset_seconds"`
 	Denoise        bool    `json:"denoise"`
 
-	Appearance string `json:"appearance"` // system | light | dark
+	Appearance string `json:"appearance"`  // system | light | dark
+	FontChoice string `json:"font_choice"` // system | mono | custom
+	FontPath   string `json:"font_path"`
 }
 
 func defaultPrefs() prefs {
@@ -44,6 +46,7 @@ func defaultPrefs() prefs {
 		VADSpeechPad:   30,
 		AutoChunk:      true,
 		Appearance:     "system",
+		FontChoice:     "system",
 	}
 }
 
@@ -131,6 +134,8 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 			AlignOffsetSec: a.alignOffset.Get(),
 			Denoise:        a.denoise.Get(),
 			Appearance:     appearanceCode(a.appearance.Get()),
+			FontChoice:     fontCode(a.fontChoice.Get()),
+			FontPath:       a.fontPath.Get(),
 		}
 		return p
 	}
@@ -151,5 +156,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 		AlignOffsetSec: a.alignOffset.Peek(),
 		Denoise:        a.denoise.Peek(),
 		Appearance:     appearanceCode(a.appearance.Peek()),
+		FontChoice:     fontCode(a.fontChoice.Peek()),
+		FontPath:       a.fontPath.Peek(),
 	}
 }

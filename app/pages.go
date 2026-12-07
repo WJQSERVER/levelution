@@ -98,6 +98,13 @@ func (a *App) settingsPage() {
 			ui.Textf("%.0f", a.threads)
 		})
 		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text(locales.Font())
+			ui.Select(a.fontChoice, fontOptions()).Style(s.Width(160))
+			ui.Button(locales.ChooseFile()).OnClick(a.pickFont).
+				Disabled(func() bool { return fontCode(a.fontChoice.Get()) != "custom" })
+			ui.Text(a.fontPath).Style(mutedStyle)
+		})
+		ui.Row().Style(rowStyle).Children(func() {
 			ui.Text(locales.GpuLayers())
 			ui.Slider(a.gpuLayers, -1, 64).Style(s.Width(200))
 			ui.Textf("%.0f", a.gpuLayers)

@@ -671,6 +671,54 @@ func (msgs Messages) AppearanceDark() string {
 	return Catalog.Format(msgs.locale, "appearanceDark", nil)
 }
 
+// Font says "字体"
+// in the language the app shows.
+func Font() string {
+	return i18n.Say(func(l string) string { return In(l).Font() })
+}
+
+// Font says "字体"
+// in the language of msgs.
+func (msgs Messages) Font() string {
+	return Catalog.Format(msgs.locale, "font", nil)
+}
+
+// FontSystem says "系统默认"
+// in the language the app shows.
+func FontSystem() string {
+	return i18n.Say(func(l string) string { return In(l).FontSystem() })
+}
+
+// FontSystem says "系统默认"
+// in the language of msgs.
+func (msgs Messages) FontSystem() string {
+	return Catalog.Format(msgs.locale, "fontSystem", nil)
+}
+
+// FontMono says "等宽"
+// in the language the app shows.
+func FontMono() string {
+	return i18n.Say(func(l string) string { return In(l).FontMono() })
+}
+
+// FontMono says "等宽"
+// in the language of msgs.
+func (msgs Messages) FontMono() string {
+	return Catalog.Format(msgs.locale, "fontMono", nil)
+}
+
+// FontCustom says "自定义字体"
+// in the language the app shows.
+func FontCustom() string {
+	return i18n.Say(func(l string) string { return In(l).FontCustom() })
+}
+
+// FontCustom says "自定义字体"
+// in the language of msgs.
+func (msgs Messages) FontCustom() string {
+	return Catalog.Format(msgs.locale, "fontCustom", nil)
+}
+
 // SettingsHeading says "设置"
 // in the language the app shows.
 func SettingsHeading() string {

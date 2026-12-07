@@ -47,6 +47,8 @@ type App struct {
 	appearance   *ui.Signal[string]
 	denoise      *ui.Signal[bool]
 	advancedOpen *ui.Signal[bool]
+	fontChoice   *ui.Signal[string]
+	fontPath     *ui.Signal[string]
 
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
@@ -109,6 +111,8 @@ func New() *App {
 		appearance:       ui.NewSignal(appearanceLabel(p.Appearance)),
 		denoise:          ui.NewSignal(p.Denoise),
 		advancedOpen:     ui.NewSignal(false),
+		fontChoice:       ui.NewSignal(fontLabel(p.FontChoice)),
+		fontPath:         ui.NewSignal(p.FontPath),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),
@@ -157,6 +161,12 @@ func New() *App {
 	if ts := a.quantTargets(); len(ts) > 0 {
 		a.quantTarget.Set(ts[0].Label)
 	}
+	// A saved custom font is registered before the window opens.
+	if fontCode(p.FontChoice) == "custom" && p.FontPath != "" {
+		if err := registerFont(p.FontPath); err != nil {
+			a.fontChoice.Set(fontLabel("system"))
+		}
+	}
 	a.scanModels()
 	return a
 }
@@ -169,19 +179,22 @@ func (a *App) View() {
 		ui.Watch(func() string { return a.appearance.Get() },
 			func(string, string) { a.ApplyAppearance() })
 	}
-	ui.Row().Style(rootStyle).Children(func() {
-		ui.Sidebar(a.page, func() {
-			ui.SidebarSection(locales.AppTitle(), nil, func() {
-				ui.SidebarItem("transcribe", nil, locales.NavTranscribe())
-				ui.SidebarItem("models", nil, locales.NavModels())
-				ui.SidebarItem("settings", nil, locales.NavSettings())
-			})
-		}).Style(s.Width(200), s.Height(s.Fill))
+	// The font is a property of the whole window: changing it remakes the UI.
+	ui.DynamicOn(func() string { return a.fontChoice.Get() }, func(string) {
+		ui.Row().Style(rootStyle, fontAttr(a.fontFamily())).Children(func() {
+			ui.Sidebar(a.page, func() {
+				ui.SidebarSection(locales.AppTitle(), nil, func() {
+					ui.SidebarItem("transcribe", nil, locales.NavTranscribe())
+					ui.SidebarItem("models", nil, locales.NavModels())
+					ui.SidebarItem("settings", nil, locales.NavSettings())
+				})
+			}).Style(s.Width(200), s.Height(s.Fill))
 
-		ui.Column().Style(contentStyle).Children(func() {
-			ui.Show(func() bool { return a.page.Get() == "transcribe" }, a.transcribePage)
-			ui.Show(func() bool { return a.page.Get() == "models" }, a.modelsPage)
-			ui.Show(func() bool { return a.page.Get() == "settings" }, a.settingsPage)
+			ui.Column().Style(contentStyle).Children(func() {
+				ui.Show(func() bool { return a.page.Get() == "transcribe" }, a.transcribePage)
+				ui.Show(func() bool { return a.page.Get() == "models" }, a.modelsPage)
+				ui.Show(func() bool { return a.page.Get() == "settings" }, a.settingsPage)
+			})
 		})
 	})
 }
