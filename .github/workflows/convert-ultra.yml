@@ -102,6 +102,17 @@ jobs:
             build/bin/crispasr-quantize "$MAIN_FILE" \
               "out/qwen3-forced-aligner-ultra-$type.gguf" "$type"
           done
+
+      - name: Compare the quants with F16
+        run: |
+          venv/bin/python scripts/hf-ultra/compare.py "$MAIN_FILE" \
+            out/qwen3-forced-aligner-ultra-q8_0.gguf \
+            out/qwen3-forced-aligner-ultra-q4_k.gguf > out/COMPARISON.md
+          cat out/COMPARISON.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the F16 in the repo too
+        run: |
+          cp "$MAIN_FILE" out/qwen3-forced-aligner-ultra-f16.gguf
           rm -f "$MAIN_FILE"
 
       - name: Write the model card
@@ -117,16 +128,17 @@ jobs:
             - qwen3
           ---
 
-          # Qwen3-ForcedAligner-Ultra GGUF (Q8_0, Q4_K) with the local head
+          # Qwen3-ForcedAligner-Ultra GGUF (F16, Q8_0, Q4_K) with the local head
 
-          Quantizations of the F16 GGUF published at
+          The F16 GGUF of
           [cstr/qwen3-forced-aligner-ultra-GGUF](https://huggingface.co/cstr/qwen3-forced-aligner-ultra-GGUF)
-          (revision `992f8360`), itself converted from
+          (revision `992f8360`, itself converted from
           [17slever17/Qwen3-ForcedAligner-Ultra](https://huggingface.co/17slever17/Qwen3-ForcedAligner-Ultra)
-          (revision `765dc1d7`).
+          revision `765dc1d7`), kept as it is, beside its quantizations.
 
           | File | Type | Notes |
           |---|---|---|
+          | `qwen3-forced-aligner-ultra-f16.gguf` | F16 | The official file, byte for byte (SHA-256 checked) |
           | `qwen3-forced-aligner-ultra-q8_0.gguf` | Q8_0 | Near-lossless |
           | `qwen3-forced-aligner-ultra-q4_k.gguf` | Q4_K | CrispASR's per-architecture recipe (sensitive tensors stay at a higher type) |
           | `head/ultra-local-head-f32.gguf` | F32 | The optional local boundary-refinement head |
@@ -137,7 +149,7 @@ jobs:
 
           Made with CrispASR `v0.8.56`: the quants with `crispasr-quantize`,
           the head with `models/convert-qwen3-ultra-head-to-gguf.py` from the
-          pinned revision.
+          pinned revision. `COMPARISON.md` measures each quant against the F16.
 
           Both upstream models are Apache-2.0; see `LICENSE`.
           EOF
@@ -146,7 +158,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ultra-aligner
-          path: out
+          # The F16 is the official file already published upstream; it is
+          # uploaded to Hugging Face but kept out of the artifact.
+          path: |
+            out/README.md
+            out/LICENSE
+            out/COMPARISON.md
+            out/head
+            out/qwen3-forced-aligner-ultra-q8_0.gguf
+            out/qwen3-forced-aligner-ultra-q4_k.gguf
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
