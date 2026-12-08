@@ -102,12 +102,22 @@ jobs:
             build/bin/crispasr-quantize "$MAIN_FILE" \
               "out/qwen3-forced-aligner-ultra-$type.gguf" "$type"
           done
+          # Q4_K_L: Q4_K with the tensors llama.cpp's Q4_K_M raises to
+          # Q6_K, plus the embeddings and the output head. The audio tower
+          # stays at its Qwen3-ASR Q8_0 floor.
+          build/bin/crispasr-quantize "$MAIN_FILE" \
+            out/qwen3-forced-aligner-ultra-q4_k_l.gguf q4_k \
+            --tensor-type '^blk\..*\.attn_v\.weight$=q6_k' \
+            --tensor-type '^blk\..*\.ffn_down\.weight$=q6_k' \
+            --tensor-type '^token_embd\.weight$=q6_k' \
+            --tensor-type '^output\.weight$=q6_k'
 
       - name: Compare the quants with F16
         run: |
           venv/bin/python scripts/hf-ultra/compare.py "$MAIN_FILE" \
             out/qwen3-forced-aligner-ultra-q8_0.gguf \
-            out/qwen3-forced-aligner-ultra-q4_k.gguf > out/COMPARISON.md
+            out/qwen3-forced-aligner-ultra-q4_k.gguf \
+            out/qwen3-forced-aligner-ultra-q4_k_l.gguf > out/COMPARISON.md
           cat out/COMPARISON.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the F16 in the repo too
@@ -128,7 +138,7 @@ jobs:
             - qwen3
           ---
 
-          # Qwen3-ForcedAligner-Ultra GGUF (F16, Q8_0, Q4_K) with the local head
+          # Qwen3-ForcedAligner-Ultra GGUF (F16, Q8_0, Q4_K, Q4_K_L) with the local head
 
           The F16 GGUF of
           [cstr/qwen3-forced-aligner-ultra-GGUF](https://huggingface.co/cstr/qwen3-forced-aligner-ultra-GGUF)
@@ -141,7 +151,13 @@ jobs:
           | `qwen3-forced-aligner-ultra-f16.gguf` | F16 | The official file, byte for byte (SHA-256 checked) |
           | `qwen3-forced-aligner-ultra-q8_0.gguf` | Q8_0 | Near-lossless |
           | `qwen3-forced-aligner-ultra-q4_k.gguf` | Q4_K | CrispASR's per-architecture recipe (sensitive tensors stay at a higher type) |
+          | `qwen3-forced-aligner-ultra-q4_k_l.gguf` | Q4_K_L | Q4_K, with `attn_v`, `ffn_down`, `token_embd` and `output` at Q6_K |
           | `head/ultra-local-head-f32.gguf` | F32 | The optional local boundary-refinement head |
+
+          Q4_K_L is not a ggml type: it is the Q4_K file with those tensors
+          raised to Q6_K, the tensors llama.cpp's Q4_K_M raises plus the
+          embeddings and the output head. The audio tower stays at the
+          Qwen3-ASR Q8_0 floor in every quant.
 
           The head must stay F32: the CrispASR loader requires every tensor of
           it in `GGML_TYPE_F32`, and it is only about 1.6 MB. It is used with
@@ -167,6 +183,7 @@ jobs:
             out/head
             out/qwen3-forced-aligner-ultra-q8_0.gguf
             out/qwen3-forced-aligner-ultra-q4_k.gguf
+            out/qwen3-forced-aligner-ultra-q4_k_l.gguf
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
