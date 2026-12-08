@@ -96,5 +96,6 @@ func (a *App) videoEffectsSection() {
 			ui.Slider(a.veFadeOut, 0, 10).Style(s.Width(110))
 			ui.Textf("%.1f", a.veFadeOut)
 		})
+		ui.Text("监视器实时预览；模糊、锐化和降噪为近似效果").Style(mutedStyle)
 	})
 }

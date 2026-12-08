@@ -2,11 +2,14 @@ package app
 
 import (
 	"math"
+	"os"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 	"github.com/egoist/mygo/ui/video"
+	_ "golang.org/x/image/webp"
 
 	"levelution/locales"
 )
@@ -249,21 +252,91 @@ func (a *App) activeSubtitleText() string {
 	return ""
 }
 
+// watermarkJustify places the watermark down the monitor.
+func watermarkJustify(pos string) s.Alignment {
+	switch wmPositionCode(pos) {
+	case "top-left", "top-right":
+		return s.Start
+	case "center":
+		return s.Center
+	default:
+		return s.End
+	}
+}
+
+// watermarkAlign places the watermark across the monitor.
+func watermarkAlign(pos string) s.Alignment {
+	switch wmPositionCode(pos) {
+	case "top-left", "bottom-left":
+		return s.Start
+	case "center":
+		return s.Center
+	default:
+		return s.End
+	}
+}
+
 // previewView is the monitor and its transport controls.
 func (a *App) previewView() {
+	a.ensurePreviewShader()
 	ui.Watch(func() float64 { return a.playhead.Get() }, func(sec, _ float64) {
 		a.ensurePreviewAt(sec, false)
 	})
+	// The watermark's picture follows its path, decoded for the monitor.
+	ui.Watch(func() string {
+		if !a.wmOn.Get() {
+			return ""
+		}
+		return a.wmPath.Get()
+	}, func(path, _ string) {
+		if path == "" {
+			a.wmImage.Set(nil)
+			return
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			a.wmImage.Set(nil)
+			return
+		}
+		bm, err := ui.DecodeBitmapScaled(data, 160)
+		if err != nil {
+			a.wmImage.Set(nil)
+			return
+		}
+		a.wmImage.Set(bm)
+	})
+
 	ui.Box().Style(s.Height(240), s.Width(s.Fill), s.Background(s.RGBA(0, 0, 0, 1)), s.Radius(6)).
 		Children(func() {
 			ui.Box().Style(s.Position(s.Relative), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.DynamicOn(func() *ui.VideoPlayer { return a.previewPlayer.Get() },
-					func(p *ui.VideoPlayer) {
-						if p == nil {
-							ui.Text(locales.NoPreview()).Style(mutedStyle)
-							return
-						}
-						ui.Video(p).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
+				var videoBox ui.Element
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Opacity(a.previewFade)).
+					Children(func() {
+						ui.DynamicOn(func() bool { return a.previewEffectsActive() }, func(on bool) {
+							box := ui.Box().Ref(&videoBox).Style(s.Width(s.Fill), s.Height(s.Fill))
+							if on {
+								// The video renders into a layer the effect
+								// shader reads: all on the GPU.
+								box.Effect(a.previewShader.Effect(shader.Options{Values: a.previewValues}))
+							}
+							box.Children(func() {
+								ui.DynamicOn(func() *ui.VideoPlayer { return a.previewPlayer.Get() },
+									func(p *ui.VideoPlayer) {
+										if p == nil {
+											ui.Text(locales.NoPreview()).Style(mutedStyle)
+											return
+										}
+										ui.Video(p).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill))
+									})
+							})
+							// Effect values change without remaking the
+							// video: they go to the shader's uniforms and
+							// one pass repaints.
+							ui.Watch(func() previewFXState { return a.previewFX() }, func(st previewFXState, _ previewFXState) {
+								a.setPreviewFX(st)
+								videoBox.Repaint()
+							})
+						})
 					})
 				// The subtitle is a text layer over the video: the GPU
 				// renderer composites both, nothing is drawn on the CPU.
@@ -278,6 +351,22 @@ func (a *App) previewView() {
 								s.FontSize(a.subSize),
 								s.TextAlign(s.Center),
 							)
+						})
+					})
+				})
+				// The watermark sits over everything, as it does in the
+				// export, at its place with its opacity.
+				ui.Show(func() bool { return a.wmOn.Get() && a.wmImage.Get() != nil }, func() {
+					ui.Box().Style(
+						s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+						s.Padding(func() float64 { return a.wmMargin.Get() }),
+					).Children(func() {
+						ui.Column().Style(
+							s.Width(s.Fill), s.Height(s.Fill),
+							s.Justify(func() s.Alignment { return watermarkJustify(a.wmPosition.Get()) }),
+							s.Align(func() s.Alignment { return watermarkAlign(a.wmPosition.Get()) }),
+						).Children(func() {
+							ui.Image(a.wmImage).Fit(ui.Contain).Style(s.Opacity(a.wmOpacity))
 						})
 					})
 				})

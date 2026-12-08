@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 
 	"levelution/config"
 	"levelution/crispasr"
@@ -168,6 +169,12 @@ type App struct {
 	previewBaseSec atomic.Int64 // playhead at the base, in nanoseconds
 	previewBaseAt  atomic.Int64 // when the base was set, Unix nanoseconds
 	previewPlaying *ui.Signal[bool]
+	// The monitor's effect shader, compiled once, and the watermark it
+	// shows.
+	previewShader   *shader.Shader
+	previewValues   *shader.Values
+	previewUniforms previewUniforms
+	wmImage         *ui.Signal[ui.ImageSource]
 
 	// Subtitle track.
 	subs        *ui.Signal[[]SubtitleCue]
@@ -352,6 +359,7 @@ func New() *App {
 		previewMuted:     ui.NewSignal(false),
 		previewClipID:    -1,
 		previewPlaying:   ui.NewSignal(false),
+		wmImage:          ui.NewSignal[ui.ImageSource](nil),
 		subs:             newSliceSignal[SubtitleCue](),
 		subSelected:      ui.NewSignal(0),
 		subStart:         ui.NewSignal(0.0),
