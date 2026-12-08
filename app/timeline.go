@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -24,6 +25,7 @@ const (
 	timelineRulerH  = 22
 	timelineTrackH  = 44
 	timelineWaveH   = 64
+	timelineSubH    = 34
 	timelineHeaderW = 44
 	// edgeGrab is how close to a clip's edge a press trims instead of moves.
 	edgeGrab = 5
@@ -37,6 +39,12 @@ const (
 	dragTrimRight
 )
 
+// What a drag moves: a clip or a subtitle.
+const (
+	dragKindClip = iota
+	dragKindSub
+)
+
 // timelineEnd is where the last clip on any track ends.
 func timelineEnd(clips []EditClip) float64 {
 	var end float64
@@ -46,6 +54,17 @@ func timelineEnd(clips []EditClip) float64 {
 		}
 	}
 	return end
+}
+
+// timelineLength is where the timeline's content ends, clips or subtitles.
+func (a *App) timelineLength() float64 {
+	total := timelineEnd(a.editClips.Peek())
+	for _, c := range a.subs.Peek() {
+		if c.End > total {
+			total = c.End
+		}
+	}
+	return total
 }
 
 // layoutClips returns each clip's start and the timeline's total length, in
@@ -106,7 +125,7 @@ func (a *App) xToSec(x float32, pps float64) float64 {
 
 // clampScroll keeps the view inside the content.
 func (a *App) clampScroll() {
-	_, total := layoutClips(a.editClips.Peek())
+	total := a.timelineLength()
 	pps := a.timelineZoom.Peek()
 	maxX := float64(total)*pps - float64(a.timelineW)
 	if maxX < 0 {
@@ -149,7 +168,7 @@ func (a *App) timelineScroll(ev ui.ScrollEvent) bool {
 // and waveforms, and the playhead.
 func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 	clips := a.editClips.Peek()
-	_, total := layoutClips(clips)
+	total := a.timelineLength()
 	pps := float32(a.timelineZoom.Peek())
 	if pps <= 0 {
 		pps = 40
@@ -163,14 +182,17 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 
 	vY := r.Y + timelineRulerH
 	aY := vY + timelineTrackH
+	sY := aY + timelineWaveH
 
 	// Track backgrounds and headers.
 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: timelineRulerH}, s.Palette.Surface, 0)
 	p.Fill(ui.Rect{X: r.X, Y: vY, W: r.W, H: timelineTrackH}, s.Palette.Background, 0)
 	p.Fill(ui.Rect{X: r.X, Y: aY, W: r.W, H: timelineWaveH}, s.Palette.Surface, 0)
+	p.Fill(ui.Rect{X: r.X, Y: sY, W: r.W, H: timelineSubH}, s.Palette.Background, 0)
 	p.Fill(ui.Rect{X: r.X, Y: r.Y, W: timelineHeaderW, H: r.H}, s.Palette.SurfaceHover, 0)
 	p.Text(ui.ShapeText("V1", s.Of(s.FontSize(11)), 0), r.X+10, vY+14, s.Palette.TextMuted)
 	p.Text(ui.ShapeText("A1", s.Of(s.FontSize(11)), 0), r.X+10, aY+14, s.Palette.TextMuted)
+	p.Text(ui.ShapeText("S1", s.Of(s.FontSize(11)), 0), r.X+10, sY+10, s.Palette.TextMuted)
 
 	// The content area, clipped under the header and the tracks.
 	area := ui.Rect{X: contentX, Y: r.Y, W: contentW, H: r.H}
@@ -185,13 +207,13 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 			}
 			p.Line(x, r.Y+timelineRulerH-6, x, r.Y+timelineRulerH, 1, s.Palette.BorderStrong)
 			p.Text(ui.ShapeText(clock(t), s.Of(s.FontSize(10)), 0), x+2, r.Y+3, s.Palette.TextMuted)
-			p.Line(x, vY, x, aY+timelineWaveH, 1, s.Palette.Border)
+			p.Line(x, vY, x, aY+timelineWaveH+timelineSubH, 1, s.Palette.Border)
 		}
 		p.Text(ui.ShapeText(clock(total), s.Of(s.FontSize(10)), 0), toX(total)+2, r.Y+3, s.Palette.TextMuted)
 
-		selected := a.editSelected.Peek()
+		selectedID := a.editSelected.Peek()
 		waves := a.showWaves.Peek()
-		for i, c := range clips {
+		for _, c := range clips {
 			x := toX(c.Start)
 			w := float32(c.length()) * pps
 			if w < 1 || x+w < contentX || x > contentEnd {
@@ -206,7 +228,7 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 						a.drawWaveform(p, ui.Rect{X: vr.X, Y: vr.Y + vr.H - 14, W: vr.W, H: 12}, c, s.Palette.AccentText)
 					}
 				})
-				if i == selected {
+				if c.ID == selectedID {
 					p.Border(vr, s.Palette.Text, 2, 4)
 				}
 			}
@@ -216,16 +238,38 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 				if waves {
 					p.Clip(ar, 3, func() { a.drawWaveform(p, ar, c, s.Palette.Success) })
 				}
-				if i == selected {
+				if c.ID == selectedID {
 					p.Border(ar, s.Palette.Text, 2, 3)
 				}
+			}
+		}
+
+		// Subtitle track.
+		subSel := a.subSelected.Peek()
+		for _, c := range a.subs.Peek() {
+			x := toX(c.Start)
+			w := float32(c.length()) * pps
+			if w < 1 || x+w < contentX || x > contentEnd {
+				continue
+			}
+			sr := ui.Rect{X: x, Y: sY + 4, W: w - 1, H: timelineSubH - 8}
+			p.Fill(sr, s.Palette.Warning, 3)
+			p.Clip(sr, 3, func() {
+				line := c.Text
+				if i := strings.IndexByte(line, '\n'); i >= 0 {
+					line = line[:i]
+				}
+				p.Text(ui.ShapeText(line, s.Of(s.FontSize(11)), 0), x+6, sY+11, s.Palette.Background)
+			})
+			if c.ID == subSel {
+				p.Border(sr, s.Palette.Text, 2, 3)
 			}
 		}
 
 		// Playhead.
 		phX := toX(a.playhead.Peek())
 		if phX >= contentX && phX <= contentEnd {
-			p.Line(phX, r.Y+timelineRulerH-8, phX, aY+timelineWaveH, 1.5, s.Palette.Accent)
+			p.Line(phX, r.Y+timelineRulerH-8, phX, aY+timelineWaveH+timelineSubH, 1.5, s.Palette.Accent)
 			var head ui.Path
 			head.MoveTo(phX-5, r.Y+2).LineTo(phX+5, r.Y+2).LineTo(phX, r.Y+10).Close()
 			p.FillPath(&head, s.Palette.Accent)
@@ -312,7 +356,37 @@ func (a *App) clipAt(x, y float32) (index, mode int) {
 	}
 }
 
-// timelinePointer seeks, scrubs, selects, reorders and trims clips.
+// subAt hit-tests a press on the subtitle track: which cue, and whether on
+// an edge.
+func (a *App) subAt(x, y float32) (index, mode int) {
+	top := float32(timelineRulerH + timelineTrackH + timelineWaveH)
+	if y < top || y >= top+timelineSubH {
+		return -1, dragNone
+	}
+	pps := a.timelineZoom.Peek()
+	sec := a.xToSec(x, pps)
+	grab := edgeGrab / pps
+	cues := a.subs.Peek()
+	// The cue drawn last wins when they overlap.
+	for i := len(cues) - 1; i >= 0; i-- {
+		c := cues[i]
+		if sec < c.Start || sec >= c.End {
+			continue
+		}
+		switch {
+		case sec-c.Start <= grab:
+			return i, dragTrimLeft
+		case c.End-sec <= grab:
+			return i, dragTrimRight
+		default:
+			return i, dragMove
+		}
+	}
+	return -1, dragNone
+}
+
+// timelinePointer seeks, scrubs, selects, moves and trims clips and
+// subtitles.
 func (a *App) timelinePointer(e ui.PointerEvent) {
 	pps := a.timelineZoom.Peek()
 	switch e.Kind {
@@ -321,9 +395,21 @@ func (a *App) timelinePointer(e ui.PointerEvent) {
 			return
 		}
 		a.scrubbing = true
+		if idx, mode := a.subAt(e.X, e.Y); idx >= 0 {
+			c := a.subs.Peek()[idx]
+			a.dragKind = dragKindSub
+			a.subSelected.Set(c.ID)
+			a.syncSubtitleFields()
+			a.dragIndex = idx
+			a.dragStartX = e.X
+			a.dragSubStart, a.dragSubEnd = c.Start, c.End
+			a.dragMode = mode
+			return
+		}
 		if idx, mode := a.clipAt(e.X, e.Y); idx >= 0 {
-			a.editSelected.Set(idx)
 			c := a.editClips.Peek()[idx]
+			a.dragKind = dragKindClip
+			a.editSelected.Set(c.ID)
 			a.dragIndex = idx
 			a.dragStartX = e.X
 			a.dragIn, a.dragOut = c.In, c.Out
@@ -335,6 +421,15 @@ func (a *App) timelinePointer(e ui.PointerEvent) {
 		a.seekTimeline(e.X)
 	case ui.PointerMove:
 		if !a.scrubbing {
+			return
+		}
+		if a.dragKind == dragKindSub {
+			switch a.dragMode {
+			case dragMove:
+				a.dragSubMove(e.X, pps)
+			case dragTrimLeft, dragTrimRight:
+				a.dragSubTrim(e.X, pps)
+			}
 			return
 		}
 		switch a.dragMode {
@@ -349,6 +444,7 @@ func (a *App) timelinePointer(e ui.PointerEvent) {
 		wasSeek := a.dragMode == dragNone
 		a.scrubbing = false
 		a.dragMode = dragNone
+		a.dragKind = dragKindClip
 		if wasSeek {
 			a.syncPreviewToPlayhead()
 		}
@@ -364,10 +460,11 @@ func (a *App) seekTimeline(x float32) {
 	if sec < 0 {
 		sec = 0
 	}
-	if _, total := layoutClips(a.editClips.Peek()); total > 0 && sec > total {
+	if total := a.timelineLength(); total > 0 && sec > total {
 		sec = total
 	}
 	a.playhead.Set(sec)
+	a.previewRebase(sec)
 }
 
 // dragMove places the dragged clip at the pointer, snapping to the other
@@ -399,7 +496,77 @@ func (a *App) snapCandidates(clips []EditClip, except int) []float64 {
 		}
 		cands = append(cands, c.Start, c.end())
 	}
+	for _, c := range a.subs.Peek() {
+		cands = append(cands, c.Start, c.End)
+	}
 	return cands
+}
+
+// subSnapCandidates are the times a dragged subtitle edge snaps to: clips,
+// the other cues, the playhead and zero.
+func (a *App) subSnapCandidates(cues []SubtitleCue, except int) []float64 {
+	cands := []float64{0, a.playhead.Peek()}
+	for i, c := range cues {
+		if i == except {
+			continue
+		}
+		cands = append(cands, c.Start, c.End)
+	}
+	for _, c := range a.editClips.Peek() {
+		cands = append(cands, c.Start, c.end())
+	}
+	return cands
+}
+
+// dragSubMove slides the dragged cue, snapping its start.
+func (a *App) dragSubMove(x float32, pps float64) {
+	cues := a.subs.Peek()
+	if a.dragIndex < 0 || a.dragIndex >= len(cues) {
+		return
+	}
+	d := a.dragSubEnd - a.dragSubStart
+	start := a.dragSubStart + float64(x-a.dragStartX)/pps
+	if start < 0 {
+		start = 0
+	}
+	start = snapTo(start, a.subSnapCandidates(cues, a.dragIndex), edgeGrab/pps)
+	c := cues[a.dragIndex]
+	c.Start, c.End = start, start+d
+	cues[a.dragIndex] = c
+	a.subs.Set(cues)
+	a.subStart.Set(c.Start)
+	a.subEnd.Set(c.End)
+}
+
+// dragSubTrim moves one edge of the dragged cue.
+func (a *App) dragSubTrim(x float32, pps float64) {
+	cues := a.subs.Peek()
+	if a.dragIndex < 0 || a.dragIndex >= len(cues) {
+		return
+	}
+	delta := float64(x-a.dragStartX) / pps
+	tol := edgeGrab / pps
+	c := cues[a.dragIndex]
+	if a.dragMode == dragTrimLeft {
+		start := snapTo(a.dragSubStart+delta, a.subSnapCandidates(cues, a.dragIndex), tol)
+		if start < 0 {
+			start = 0
+		}
+		if start > c.End-0.1 {
+			start = c.End - 0.1
+		}
+		c.Start = start
+	} else {
+		end := snapTo(a.dragSubEnd+delta, a.subSnapCandidates(cues, a.dragIndex), tol)
+		if end < c.Start+0.1 {
+			end = c.Start + 0.1
+		}
+		c.End = end
+	}
+	cues[a.dragIndex] = c
+	a.subs.Set(cues)
+	a.subStart.Set(c.Start)
+	a.subEnd.Set(c.End)
 }
 
 // dragTrim moves the dragged edge. The left edge keeps the content in place
@@ -533,7 +700,7 @@ func (a *App) clipSamples(c EditClip) ([]float32, error) {
 
 // timelineHeight is the widget's height.
 func timelineHeight() float32 {
-	return timelineRulerH + timelineTrackH + timelineWaveH + 4
+	return timelineRulerH + timelineTrackH + timelineWaveH + timelineSubH + 4
 }
 
 // peakWindow is the index range of a trimmed clip inside its waveform.

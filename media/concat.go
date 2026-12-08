@@ -136,7 +136,14 @@ type ConcatOptions struct {
 	Encode    EncodeOptions
 	Watermark *WatermarkSpec
 	Video     *VideoFilters // applied to each clip before scaling
+	Subtitles []Subtitle    // burned in at their timeline times
 	Progress  ProgressFunc
+}
+
+// Subtitle is one cue burned into the output, timed on the timeline.
+type Subtitle struct {
+	Start, End time.Duration
+	Text       string
 }
 
 // SourceSpec is one stream of a part: a file and a trimmed range.
@@ -276,8 +283,17 @@ func (t Tool) ConcatParts(ctx context.Context, parts []Part, out string, opts Co
 		}
 		partOut := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
+		subFile := ""
+		if len(opts.Subtitles) > 0 {
+			if srt := partSubtitles(opts.Subtitles, base, durs[i]); srt != "" {
+				subFile = fmt.Sprintf("subs%03d.srt", i)
+				if err := os.WriteFile(filepath.Join(dir, subFile), []byte(srt), 0o644); err != nil {
+					return err
+				}
+			}
+		}
 		err := t.normalizePart(ctx, p, durs[i], partOut, width, height, fps, opts.Decode, opts.Encode,
-			opts.Watermark, opts.Video, func(d, tot time.Duration) {
+			opts.Watermark, opts.Video, subFile, func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
 		if err != nil {
@@ -308,12 +324,50 @@ func (t Tool) ConcatParts(ctx context.Context, parts []Part, out string, opts Co
 	return nil
 }
 
+// subClock formats a duration as SRT's HH:MM:SS,mmm.
+func subClock(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	ms := d.Milliseconds()
+	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, (ms%3600000)/60000, (ms%60000)/1000, ms%1000)
+}
+
+// partSubtitles is the SRT of the cues inside [from, from+dur), shifted to
+// the part's own time.
+func partSubtitles(subs []Subtitle, from, dur time.Duration) string {
+	if dur <= 0 {
+		return ""
+	}
+	to := from + dur
+	var b strings.Builder
+	n := 0
+	for _, c := range subs {
+		start, end := c.Start, c.End
+		if end <= from || start >= to {
+			continue
+		}
+		if start < from {
+			start = from
+		}
+		if end > to {
+			end = to
+		}
+		if end <= start || strings.TrimSpace(c.Text) == "" {
+			continue
+		}
+		n++
+		fmt.Fprintf(&b, "%d\n%s --> %s\n%s\n\n", n, subClock(start-from), subClock(end-from), c.Text)
+	}
+	return b.String()
+}
+
 // normalizePart re-encodes one part to the common format of the concat, with
-// the watermark burned in when one is set. The video and audio may come from
-// different files.
+// the watermark burned in when one is set and the part's subtitles file, if
+// any, drawn over it. The video and audio may come from different files.
 func (t Tool) normalizePart(ctx context.Context, part Part, dur time.Duration,
 	out string, width, height, fps int, dec DecodeOptions, enc EncodeOptions, wm *WatermarkSpec, video *VideoFilters,
-	progress ProgressFunc) error {
+	sub string, progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
 
 	nextInput := 0
@@ -366,26 +420,27 @@ func (t Tool) normalizePart(ctx context.Context, part Part, dur time.Duration,
 	if video != nil {
 		vf = video.Filter(dur)
 	}
+	if vf != "" {
+		vf += ","
+	}
+	vf += scale
+	if sub != "" {
+		// The file is in the scratch directory, the command's working
+		// directory, so a plain name needs no filter escaping.
+		vf += ",subtitles=" + sub
+	}
 	if wmIdx >= 0 {
 		opacity := wm.Opacity
 		if opacity <= 0 {
 			opacity = 1
 		}
 		var fc strings.Builder
-		if vf != "" {
-			fmt.Fprintf(&fc, "[%d:v]%s,%s[base];", videoIdx, vf, scale)
-		} else {
-			fmt.Fprintf(&fc, "[%d:v]%s[base];", videoIdx, scale)
-		}
+		fmt.Fprintf(&fc, "[%d:v]%s[base];", videoIdx, vf)
 		fmt.Fprintf(&fc, "[%d:v]format=rgba,colorchannelmixer=aa=%.3f[wm];", wmIdx, opacity)
 		fmt.Fprintf(&fc, "[base][wm]overlay=%s[vout]", overlayPosition(wm.Position, wm.Margin))
 		args = append(args, "-filter_complex", fc.String(), "-map", "[vout]")
 	} else {
-		if vf != "" {
-			args = append(args, "-vf", vf+","+scale)
-		} else {
-			args = append(args, "-vf", scale)
-		}
+		args = append(args, "-vf", vf)
 		args = append(args, "-map", fmt.Sprintf("%d:v", videoIdx))
 	}
 	args = append(args, "-map", fmt.Sprintf("%d:a", audioIdx))
@@ -399,5 +454,9 @@ func (t Tool) normalizePart(ctx context.Context, part Part, dur time.Duration,
 		"-c:a", enc.audioCodec(), "-b:a", enc.audioBitrate(),
 		"-ar", strconv.Itoa(enc.audioRate()), "-ac", strconv.Itoa(enc.audioChannels()),
 		"-progress", "pipe:1", "-nostats", out)
-	return runProgress(ctx, exec.CommandContext(ctx, t.FFmpeg, args...), dur, progress)
+	cmd := exec.CommandContext(ctx, t.FFmpeg, args...)
+	// The subtitle file is named relative to the output's directory, so
+	// no filter escaping of paths is needed.
+	cmd.Dir = filepath.Dir(out)
+	return runProgress(ctx, cmd, dur, progress)
 }

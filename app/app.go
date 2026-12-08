@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -158,6 +159,27 @@ type App struct {
 	previewPlayer *ui.Signal[*ui.VideoPlayer]
 	previewPath   string
 	previewMuted  *ui.Signal[bool]
+	// The clip the preview shows and where on the timeline it was last put.
+	previewClipID int
+	previewSec    float64
+	// The preview's clock while the timeline plays.
+	previewPlay    atomic.Bool
+	previewGen     atomic.Int64
+	previewBaseSec atomic.Int64 // playhead at the base, in nanoseconds
+	previewBaseAt  atomic.Int64 // when the base was set, Unix nanoseconds
+	previewPlaying *ui.Signal[bool]
+
+	// Subtitle track.
+	subs        *ui.Signal[[]SubtitleCue]
+	subSelected *ui.Signal[int]
+	subStart    *ui.Signal[float64]
+	subEnd      *ui.Signal[float64]
+	subText     *ui.Signal[string]
+	subSize     *ui.Signal[float64]
+	subPos      *ui.Signal[string]
+	subOpen     *ui.Signal[bool]
+	subStatus   *ui.Signal[string]
+	nextSubID   int
 
 	// Timeline.
 	timelineZoom *ui.Signal[float64]
@@ -170,11 +192,14 @@ type App struct {
 	showWaves    *ui.Signal[bool]
 	timelineW    float32
 	dragMode     int
+	dragKind     int
 	dragIndex    int
 	dragStartX   float32
 	dragStartPos float64
 	dragIn       float64
 	dragOut      float64
+	dragSubStart float64
+	dragSubEnd   float64
 
 	// Transcribe page.
 	mediaPath     *ui.Signal[string]
@@ -325,6 +350,17 @@ func New() *App {
 		editStatus:       ui.NewSignal(""),
 		previewPlayer:    ui.NewSignal[*ui.VideoPlayer](nil),
 		previewMuted:     ui.NewSignal(false),
+		previewClipID:    -1,
+		previewPlaying:   ui.NewSignal(false),
+		subs:             newSliceSignal[SubtitleCue](),
+		subSelected:      ui.NewSignal(0),
+		subStart:         ui.NewSignal(0.0),
+		subEnd:           ui.NewSignal(0.0),
+		subText:          ui.NewSignal(""),
+		subSize:          ui.NewSignal(18.0),
+		subPos:           ui.NewSignal("底部"),
+		subOpen:          ui.NewSignal(true),
+		subStatus:        ui.NewSignal(""),
 		timelineZoom:     ui.NewSignal(40.0),
 		playhead:         ui.NewSignal(0.0),
 		waveRevision:     ui.NewSignal(0),

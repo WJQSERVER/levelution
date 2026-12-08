@@ -99,14 +99,14 @@ func TestEditOperations(t *testing.T) {
 	}
 
 	// Unlinking makes a separate video and audio clip.
-	a.editSelected.Set(1)
+	a.editSelected.Set(3)
 	a.unlinkClip()
 	got := a.editClips.Peek()
 	if len(got) != 3 || got[1].Track != trackVideo || got[2].Track != trackAudio || got[1].ID == got[2].ID {
 		t.Fatalf("after unlinking: %+v", got)
 	}
 
-	a.editSelected.Set(0)
+	a.editSelected.Set(2)
 	a.editIn.Set(1)
 	a.editOut.Set(4)
 	a.applyClipTimes()
@@ -536,7 +536,7 @@ func TestTimelineParts(t *testing.T) {
 		{ID: 1, Path: "v.mp4", Start: 0, In: 0, Out: 10, Track: trackVideo},
 		{ID: 2, Path: "a.wav", Start: 2, In: 5, Out: 20, Track: trackAudio},
 	}
-	parts := timelineParts(clips)
+	parts := timelineParts(clips, nil)
 	if len(parts) != 3 {
 		t.Fatalf("parts = %+v", parts)
 	}
@@ -554,9 +554,15 @@ func TestTimelineParts(t *testing.T) {
 	}
 
 	// A gap keeps its place with black and silence.
-	gap := timelineParts([]EditClip{{Path: "a.wav", Start: 5, Duration: 5, Track: trackAudio}})
+	gap := timelineParts([]EditClip{{Path: "a.wav", Start: 5, Duration: 5, Track: trackAudio}}, nil)
 	if len(gap) != 2 || gap[0].Video != nil || gap[0].Audio != nil || gap[0].Duration != sec(5) {
 		t.Errorf("gap parts = %+v", gap)
+	}
+
+	// A subtitle past the last clip keeps the output going, over black.
+	tail := timelineParts(nil, []SubtitleCue{{Start: 1, End: 3, Text: "x"}})
+	if len(tail) != 1 || tail[0].Duration != sec(3) || tail[0].Video != nil {
+		t.Errorf("tail parts = %+v", tail)
 	}
 }
 
@@ -601,5 +607,57 @@ func TestFormatHelpers(t *testing.T) {
 	}
 	if got := formatSize(1536); got != "1.5 KB" {
 		t.Errorf("formatSize(1536) = %q", got)
+	}
+}
+
+func TestSubtitleOverlay(t *testing.T) {
+	a := New()
+	a.subs.Set([]SubtitleCue{{ID: 1, Start: 1, End: 3, Text: "叠加字幕"}})
+	tt := ui.NewTester(a.View, 1100, 720)
+	if err := tt.Click(locales.NavEdit()); err != nil {
+		t.Fatal(err)
+	}
+	count := func() int {
+		n := 0
+		for _, x := range tt.Texts() {
+			if x == "叠加字幕" {
+				n++
+			}
+		}
+		return n
+	}
+	// At 2 s the cue shows over the monitor and in the table.
+	a.playhead.Set(2)
+	tt.Frame()
+	if got := count(); got != 2 {
+		t.Errorf("at 2 s: %d texts, want the overlay and the table", got)
+	}
+	// Past the cue only the table has it.
+	a.playhead.Set(5)
+	tt.Frame()
+	if got := count(); got != 1 {
+		t.Errorf("at 5 s: %d texts, want only the table", got)
+	}
+}
+
+func TestCompositeIndexAt(t *testing.T) {
+	clips := []EditClip{
+		{ID: 1, Start: 0, Duration: 10, Track: trackVideo},
+		{ID: 2, Start: 2, Duration: 5, Track: trackAudio},
+		{ID: 3, Start: 12, Duration: 4, Track: trackAudio},
+		{ID: 4, Start: 4, Duration: 3, Track: trackVideo},
+	}
+	cases := map[float64]int{
+		1:  0, // the video
+		3:  0, // video wins over the audio clip
+		5:  3, // the video placed later wins
+		11: -1,
+		13: 2, // audio only where no video plays
+		16: -1,
+	}
+	for sec, want := range cases {
+		if got := compositeIndexAt(clips, sec); got != want {
+			t.Errorf("compositeIndexAt(%v) = %d, want %d", sec, got, want)
+		}
 	}
 }

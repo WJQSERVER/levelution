@@ -329,3 +329,39 @@ func TestConcatWatermark(t *testing.T) {
 		t.Errorf("top-left pixel = %d,%d,%d, want blue", r>>8, g>>8, bl>>8)
 	}
 }
+
+func TestPartSubtitles(t *testing.T) {
+	subs := []Subtitle{
+		{Start: 0, End: time.Second, Text: "a"},
+		{Start: 1500 * time.Millisecond, End: 3 * time.Second, Text: "b"},
+		{Start: 5 * time.Second, End: 6 * time.Second, Text: "c"},
+	}
+	// The part covers [2s, 4s): only b, clamped to the part.
+	got := partSubtitles(subs, 2*time.Second, 2*time.Second)
+	want := "1\n00:00:00,000 --> 00:00:01,000\nb\n\n"
+	if got != want {
+		t.Errorf("srt = %q, want %q", got, want)
+	}
+	if got := partSubtitles(subs, 10*time.Second, time.Second); got != "" {
+		t.Errorf("no cue expected, got %q", got)
+	}
+	if got := partSubtitles(subs, 0, 0); got != "" {
+		t.Errorf("zero duration = %q", got)
+	}
+}
+
+func TestConcatWithSubtitles(t *testing.T) {
+	tool := requireFFmpeg(t)
+	dir := t.TempDir()
+	video := makeVideo(t, tool, dir)
+	out := filepath.Join(dir, "subbed.mp4")
+	err := tool.Concat(context.Background(), []ClipSpec{{Path: video}}, out, ConcatOptions{
+		Subtitles: []Subtitle{{Start: 100 * time.Millisecond, End: 800 * time.Millisecond, Text: "hello"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Size() == 0 {
+		t.Fatalf("output: %v %v", fi, err)
+	}
+}

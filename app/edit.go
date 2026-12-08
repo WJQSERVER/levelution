@@ -125,8 +125,7 @@ func (a *App) splitAtPlayhead() {
 		}
 	}
 	if splits == 0 {
-		if idx := a.editSelected.Peek(); idx >= 0 && idx < len(clips) {
-			c := clips[idx]
+		if c, idx, ok := a.selectedClip(); ok {
 			out = make([]EditClip, 0, len(clips)+1)
 			out = append(out, clips[:idx]...)
 			out = append(out, a.splitClip(c, c.Start+c.length()/2)...)
@@ -156,11 +155,13 @@ func (a *App) splitClip(c EditClip, sec float64) []EditClip {
 // selectedClip returns the chosen clip and its index.
 func (a *App) selectedClip() (EditClip, int, bool) {
 	list := a.editClips.Peek()
-	idx := a.editSelected.Peek()
-	if idx < 0 || idx >= len(list) {
-		return EditClip{}, idx, false
+	id := a.editSelected.Peek()
+	for i, c := range list {
+		if c.ID == id {
+			return c, i, true
+		}
 	}
-	return list[idx], idx, true
+	return EditClip{}, -1, false
 }
 
 func (a *App) removeClip() {
@@ -171,9 +172,15 @@ func (a *App) removeClip() {
 	list := a.editClips.Peek()
 	list = append(list[:idx:idx], list[idx+1:]...)
 	a.editClips.Set(list)
-	if idx >= len(list) && len(list) > 0 {
-		a.editSelected.Set(len(list) - 1)
+	if len(list) == 0 {
+		a.editSelected.Set(0)
+	} else {
+		if idx >= len(list) {
+			idx = len(list) - 1
+		}
+		a.editSelected.Set(list[idx].ID)
 	}
+	a.syncEditFields()
 }
 
 // unlink separates the chosen clip's video and audio into two clips that
@@ -248,8 +255,14 @@ func sourceOf(c *EditClip, t0, t1 float64) *media.SourceSpec {
 
 // timelineParts turns the tracks into consecutive output parts: for every
 // span between clip boundaries, the video clip on top and the audio clip.
-func timelineParts(clips []EditClip) []media.Part {
+// Subtitles past the last clip extend the last part, over black.
+func timelineParts(clips []EditClip, subs []SubtitleCue) []media.Part {
 	end := timelineEnd(clips)
+	for _, c := range subs {
+		if c.End > end {
+			end = c.End
+		}
+	}
 	if end <= 0 {
 		return nil
 	}
@@ -309,7 +322,8 @@ func (a *App) exportVideo() {
 		a.editStatus.Set(locales.ErrorPrefix(locales.MediaToolsMissing()))
 		return
 	}
-	parts := timelineParts(clips)
+	subs := a.subs.Peek()
+	parts := timelineParts(clips, subs)
 	if len(parts) == 0 {
 		a.editStatus.Set(locales.ErrorPrefix(locales.NoClips()))
 		return
@@ -341,6 +355,7 @@ func (a *App) exportVideo() {
 			Encode:    a.encodeOptions(),
 			Watermark: a.watermarkSpec(),
 			Video:     a.videoFilters(),
+			Subtitles: mediaSubtitles(subs),
 			Progress: func(done, total time.Duration) {
 				if total > 0 {
 					a.editProgress.Set(float64(done) / float64(total))
@@ -445,6 +460,9 @@ func (a *App) editPage() {
 		a.syncEditFields()
 		a.previewSelected()
 	})
+	ui.Watch(func() int { return a.subSelected.Get() }, func(int, int) {
+		a.syncSubtitleFields()
+	})
 	scrollPage(func() {
 		ui.Text(locales.EditHeading()).Style(headingStyle)
 
@@ -478,6 +496,8 @@ func (a *App) editPage() {
 			a.playhead.Get()
 			a.editClips.Get()
 			a.editSelected.Get()
+			a.subs.Get()
+			a.subSelected.Get()
 			a.scrollX.Get()
 			a.showWaves.Get()
 			timeline.Repaint()
@@ -526,6 +546,8 @@ func (a *App) editPage() {
 			ui.NumberInput(a.editOut, 0, 36000, 0.1).Style(s.Width(110))
 			ui.Button(locales.ApplyTimes()).OnClick(a.applyClipTimes)
 		})
+
+		a.subtitleSection()
 
 		ui.Collapsible(locales.Watermark(), a.wmOpen, func() {
 			ui.Switch(a.wmOn, locales.WatermarkEnable())
