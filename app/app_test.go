@@ -462,6 +462,23 @@ func TestAudioFilters(t *testing.T) {
 	}
 }
 
+func TestPeakIndex(t *testing.T) {
+	c := EditClip{In: 1, Out: 3}
+	if idx, ok := peakIndex(500, c, 0, 100); !ok || idx != 50 {
+		t.Errorf("first column = %d, %v", idx, ok)
+	}
+	if idx, ok := peakIndex(500, c, 99, 100); !ok || idx != 149 {
+		t.Errorf("last column = %d, %v", idx, ok)
+	}
+	if _, ok := peakIndex(500, c, 0, 0); ok {
+		t.Error("zero columns returned an index")
+	}
+	c.Out = 0 // open end
+	if idx, ok := peakIndex(500, c, 99, 100); !ok || idx != 495 {
+		t.Errorf("open end last column = %d, %v", idx, ok)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

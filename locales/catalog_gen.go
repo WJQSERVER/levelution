@@ -1031,6 +1031,30 @@ func (msgs Messages) Zoom() string {
 	return Catalog.Format(msgs.locale, "zoom", nil)
 }
 
+// ShowWaveforms says "波形缩略图"
+// in the language the app shows.
+func ShowWaveforms() string {
+	return i18n.Say(func(l string) string { return In(l).ShowWaveforms() })
+}
+
+// ShowWaveforms says "波形缩略图"
+// in the language of msgs.
+func (msgs Messages) ShowWaveforms() string {
+	return Catalog.Format(msgs.locale, "showWaveforms", nil)
+}
+
+// RegenerateWaveforms says "重新生成波形"
+// in the language the app shows.
+func RegenerateWaveforms() string {
+	return i18n.Say(func(l string) string { return In(l).RegenerateWaveforms() })
+}
+
+// RegenerateWaveforms says "重新生成波形"
+// in the language of msgs.
+func (msgs Messages) RegenerateWaveforms() string {
+	return Catalog.Format(msgs.locale, "regenerateWaveforms", nil)
+}
+
 // AddClips says "添加片段"
 // in the language the app shows.
 func AddClips() string {

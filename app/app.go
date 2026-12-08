@@ -166,6 +166,7 @@ type App struct {
 	waveforms    map[int][]wavePeak
 	scrubbing    bool
 	scrollX      *ui.Signal[float64]
+	showWaves    *ui.Signal[bool]
 	timelineW    float32
 	dragMode     int
 	dragIndex    int
@@ -326,6 +327,7 @@ func New() *App {
 		waveRevision:     ui.NewSignal(0),
 		waveforms:        map[int][]wavePeak{},
 		scrollX:          ui.NewSignal(0.0),
+		showWaves:        ui.NewSignal(true),
 		mediaPath:        ui.NewSignal(""),
 		mediaInfo:        ui.NewSignal(""),
 		modelName:        ui.NewSignal(""),

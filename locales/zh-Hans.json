@@ -83,6 +83,8 @@
   "ffmpegPath": "ffmpeg 路径",
   "editHeading": "剪辑与拼接",
   "zoom": "缩放",
+  "showWaveforms": "波形缩略图",
+  "regenerateWaveforms": "重新生成波形",
   "addClips": "添加片段",
   "moveUp": "上移",
   "moveDown": "下移",

@@ -187,11 +187,16 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 			if w < 1 || x+w < contentX || x > contentEnd {
 				continue
 			}
-			// Video block.
+			waves := a.showWaves.Peek()
+
+			// Video block, with a waveform thumbnail along its bottom.
 			vr := ui.Rect{X: x, Y: vY + 4, W: w - 1, H: timelineTrackH - 8}
 			p.Fill(vr, s.Palette.Accent, 4)
 			p.Clip(vr, 4, func() {
 				p.Text(ui.ShapeText(c.Name, s.Of(s.FontSize(11)), 0), x+6, vY+12, s.Palette.AccentText)
+				if waves {
+					a.drawWaveform(p, ui.Rect{X: vr.X, Y: vr.Y + vr.H - 14, W: vr.W, H: 12}, c, s.Palette.AccentText)
+				}
 			})
 			if i == selected {
 				p.Border(vr, s.Palette.Text, 2, 4)
@@ -200,7 +205,9 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 			// Audio block with the waveform.
 			ar := ui.Rect{X: x, Y: aY + 2, W: w - 1, H: timelineWaveH - 4}
 			p.Fill(ar, s.Palette.SurfaceHover, 3)
-			p.Clip(ar, 3, func() { a.drawWaveform(p, ar, c) })
+			if waves {
+				p.Clip(ar, 3, func() { a.drawWaveform(p, ar, c, s.Palette.Success) })
+			}
 			if i == selected {
 				p.Border(ar, s.Palette.Text, 2, 3)
 			}
@@ -217,30 +224,38 @@ func (a *App) drawTimeline(p *ui.Painter, r ui.Rect) {
 	})
 }
 
+// peakIndex is the waveform index drawn at a column of a clip's width.
+func peakIndex(n int, c EditClip, col, cols int) (int, bool) {
+	from, to := peakWindow(n, c)
+	if from >= to || cols <= 0 {
+		return 0, false
+	}
+	idx := from + int(float64(col)/float64(cols)*float64(to-from))
+	if idx >= to {
+		idx = to - 1
+	}
+	return idx, true
+}
+
 // drawWaveform paints the trimmed clip's peaks inside box.
-func (a *App) drawWaveform(p *ui.Painter, box ui.Rect, c EditClip) {
+func (a *App) drawWaveform(p *ui.Painter, box ui.Rect, c EditClip, col s.Color) {
 	a.waveMu.Lock()
 	peaks := a.waveforms[c.ID]
 	a.waveMu.Unlock()
 	if len(peaks) == 0 {
 		return
 	}
-	from, to := peakWindow(len(peaks), c)
-	if from >= to {
-		return
-	}
 	mid := box.Y + box.H/2
 	half := box.H / 2
-	span := float64(to - from)
 	cols := int(box.W)
-	for col := 0; col < cols; col++ {
-		idx := from + int(float64(col)/float64(cols)*span)
-		if idx >= len(peaks) {
-			idx = len(peaks) - 1
+	for i := 0; i < cols; i++ {
+		idx, ok := peakIndex(len(peaks), c, i, cols)
+		if !ok {
+			return
 		}
 		pk := peaks[idx]
-		x := box.X + float32(col)
-		p.Line(x, mid-pk.Hi*half, x, mid-pk.Lo*half, 1, s.Palette.Success)
+		x := box.X + float32(i)
+		p.Line(x, mid-pk.Hi*half, x, mid-pk.Lo*half, 1, col)
 	}
 }
 
@@ -403,6 +418,18 @@ func (a *App) dragTrim(x float32, pps float64) {
 	a.editClips.Set(clips)
 	a.editIn.Set(c.In)
 	a.editOut.Set(c.Out)
+}
+
+// regenerateWaveforms drops the cache and computes every clip again, after
+// a changed ffmpeg path or a failed first attempt.
+func (a *App) regenerateWaveforms() {
+	a.waveMu.Lock()
+	a.waveforms = map[int][]wavePeak{}
+	a.waveMu.Unlock()
+	for _, c := range a.editClips.Peek() {
+		a.startWaveform(c)
+	}
+	a.waveRevision.Update(func(v int) int { return v + 1 })
 }
 
 // startWaveform computes a clip's waveform once, in the background.

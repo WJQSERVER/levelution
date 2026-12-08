@@ -305,6 +305,8 @@ func (a *App) editPage() {
 		})
 
 		ui.Row().Style(rowStyle).Children(func() {
+			ui.Switch(a.showWaves, locales.ShowWaveforms())
+			ui.Button(locales.RegenerateWaveforms()).OnClick(a.regenerateWaveforms)
 			ui.Text(locales.Zoom())
 			ui.Slider(a.timelineZoom, 2, 200).Style(s.Width(200))
 			ui.Textf("%.0f px/s", a.timelineZoom)
@@ -324,6 +326,7 @@ func (a *App) editPage() {
 			a.editClips.Get()
 			a.editSelected.Get()
 			a.scrollX.Get()
+			a.showWaves.Get()
 			timeline.Repaint()
 		})
 
