@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +16,23 @@ import (
 	"levelution/media"
 )
 
+// Track kinds of an edit clip.
+const (
+	trackAV    = iota // linked video and audio
+	trackVideo        // video only
+	trackAudio        // audio only
+)
+
+func trackName(track int) string {
+	switch track {
+	case trackVideo:
+		return "V"
+	case trackAudio:
+		return "A"
+	}
+	return "V+A"
+}
+
 // EditClip is one clip of the edit timeline.
 type EditClip struct {
 	ID       int
@@ -23,7 +41,18 @@ type EditClip struct {
 	Duration float64 // source length in seconds, 0 when unknown
 	In       float64
 	Out      float64 // 0 = to the end
+	Start    float64 // timeline position in seconds
+	Track    int
 }
+
+// onVideo reports whether the clip shows on the video track.
+func (c EditClip) onVideo() bool { return c.Track == trackAV || c.Track == trackVideo }
+
+// onAudio reports whether the clip sounds on the audio track.
+func (c EditClip) onAudio() bool { return c.Track == trackAV || c.Track == trackAudio }
+
+// end is where the clip stops on the timeline.
+func (c EditClip) end() float64 { return c.Start + c.length() }
 
 // length is the clip's trimmed length in seconds.
 func (c EditClip) length() float64 {
@@ -57,7 +86,7 @@ func (a *App) addClips() {
 		list := a.editClips.Peek()
 		var added []EditClip
 		for _, p := range paths {
-			c := EditClip{Path: p, Name: filepath.Base(p)}
+			c := EditClip{Path: p, Name: filepath.Base(p), Start: timelineEnd(list), Track: trackAV}
 			if tool.ProbeAvailable() {
 				if info, err := tool.Probe(context.Background(), p); err == nil {
 					c.Duration = info.Duration.Seconds()
@@ -75,44 +104,53 @@ func (a *App) addClips() {
 	}()
 }
 
-// splitAtPlayhead cuts the clip under the playhead (or the chosen one) in
-// two at the playhead.
+// splitAtPlayhead cuts every clip crossing the playhead in two; with none,
+// the chosen clip is split at its middle.
 func (a *App) splitAtPlayhead() {
 	clips := a.editClips.Peek()
-	starts, _ := layoutClips(clips)
 	sec := a.playhead.Peek()
-	idx := clipIndexAt(starts, clips, sec)
-	if idx < 0 {
-		idx = a.editSelected.Peek()
-		if idx < 0 || idx >= len(clips) {
-			return
+	for _, c := range clips {
+		if c.ID >= a.nextClipID {
+			a.nextClipID = c.ID + 1
 		}
-		sec = starts[idx] + clips[idx].length()/2
 	}
-	c := clips[idx]
-	off := sec - starts[idx]
-	if off <= 0.05 || (c.length() > 0 && off >= c.length()-0.05) {
+	var out []EditClip
+	splits := 0
+	for _, c := range clips {
+		if sec > c.Start+0.05 && sec < c.end()-0.05 {
+			out = append(out, a.splitClip(c, sec)...)
+			splits++
+		} else {
+			out = append(out, c)
+		}
+	}
+	if splits == 0 {
+		if idx := a.editSelected.Peek(); idx >= 0 && idx < len(clips) {
+			c := clips[idx]
+			out = make([]EditClip, 0, len(clips)+1)
+			out = append(out, clips[:idx]...)
+			out = append(out, a.splitClip(c, c.Start+c.length()/2)...)
+			out = append(out, clips[idx+1:]...)
+			splits = 1
+		}
+	}
+	if splits == 0 {
 		a.editStatus.Set(locales.ErrorPrefix(locales.NothingToSplit()))
 		return
 	}
+	a.editClips.Set(out)
+}
+
+// splitClip cuts one clip at a timeline time.
+func (a *App) splitClip(c EditClip, sec float64) []EditClip {
 	left, right := c, c
-	src := c.In + off
+	src := c.In + (sec - c.Start)
 	left.Out = src
 	right.In = src
-	for _, other := range clips {
-		if other.ID >= a.nextClipID {
-			a.nextClipID = other.ID + 1
-		}
-	}
-	right.ID = a.nextClipID
+	right.Start = sec
 	a.nextClipID++
-	out := make([]EditClip, 0, len(clips)+1)
-	out = append(out, clips[:idx]...)
-	out = append(out, left, right)
-	out = append(out, clips[idx+1:]...)
-	a.editClips.Set(out)
-	a.editSelected.Set(idx + 1)
-	a.startWaveform(right)
+	right.ID = a.nextClipID
+	return []EditClip{left, right}
 }
 
 // selectedClip returns the chosen clip and its index.
@@ -138,24 +176,36 @@ func (a *App) removeClip() {
 	}
 }
 
-func (a *App) moveClip(delta int) {
-	_, idx, ok := a.selectedClip()
-	if !ok {
+// unlink separates the chosen clip's video and audio into two clips that
+// can be moved and trimmed independently.
+func (a *App) unlinkClip() {
+	c, idx, ok := a.selectedClip()
+	if !ok || c.Track != trackAV {
 		return
 	}
-	to := idx + delta
 	list := a.editClips.Peek()
-	if to < 0 || to >= len(list) {
-		return
+	for _, other := range list {
+		if other.ID >= a.nextClipID {
+			a.nextClipID = other.ID + 1
+		}
 	}
-	list[idx], list[to] = list[to], list[idx]
-	a.editClips.Set(list)
-	a.editSelected.Set(to)
+	video := c
+	video.Track = trackVideo
+	audio := c
+	audio.Track = trackAudio
+	audio.ID = a.nextClipID
+	a.nextClipID++
+	out := make([]EditClip, 0, len(list)+1)
+	out = append(out, list[:idx]...)
+	out = append(out, video, audio)
+	out = append(out, list[idx+1:]...)
+	a.editClips.Set(out)
 }
 
 // syncEditFields copies the chosen clip's times into the fields.
 func (a *App) syncEditFields() {
 	if c, _, ok := a.selectedClip(); ok {
+		a.editStart.Set(c.Start)
 		a.editIn.Set(c.In)
 		a.editOut.Set(c.Out)
 	}
@@ -167,15 +217,81 @@ func (a *App) applyClipTimes() {
 	if !ok {
 		return
 	}
-	in, out := a.editIn.Peek(), a.editOut.Peek()
-	if in < 0 || (out > 0 && out <= in) {
+	start, in, out := a.editStart.Peek(), a.editIn.Peek(), a.editOut.Peek()
+	if start < 0 || in < 0 || (out > 0 && out <= in) {
 		a.editStatus.Set(locales.ErrorPrefix("出点必须大于入点"))
 		return
 	}
 	list := a.editClips.Peek()
-	list[idx].In, list[idx].Out = in, out
+	list[idx].Start, list[idx].In, list[idx].Out = start, in, out
 	a.editClips.Set(list)
 	a.editStatus.Set("")
+}
+
+// sec converts seconds to a duration.
+func sec(seconds float64) time.Duration {
+	return time.Duration(seconds * float64(time.Second))
+}
+
+// sourceOf is the stream of clip c for the span [t0, t1).
+func sourceOf(c *EditClip, t0, t1 float64) *media.SourceSpec {
+	in := c.In + (t0 - c.Start)
+	out := in + (t1 - t0)
+	if c.Out > 0 && out > c.Out {
+		out = c.Out
+	}
+	if out < in {
+		out = in
+	}
+	return &media.SourceSpec{Path: c.Path, In: sec(in), Out: sec(out)}
+}
+
+// timelineParts turns the tracks into consecutive output parts: for every
+// span between clip boundaries, the video clip on top and the audio clip.
+func timelineParts(clips []EditClip) []media.Part {
+	end := timelineEnd(clips)
+	if end <= 0 {
+		return nil
+	}
+	bounds := []float64{0, end}
+	for _, c := range clips {
+		bounds = append(bounds, c.Start, c.end())
+	}
+	sort.Float64s(bounds)
+	cover := func(t float64, video bool) *EditClip {
+		var best *EditClip
+		for i := range clips {
+			c := &clips[i]
+			on := c.onVideo()
+			if !video {
+				on = c.onAudio()
+			}
+			if !on || t < c.Start || t >= c.end() {
+				continue
+			}
+			if best == nil || c.Start >= best.Start {
+				best = c
+			}
+		}
+		return best
+	}
+	var parts []media.Part
+	for i := 0; i+1 < len(bounds); i++ {
+		t0, t1 := bounds[i], bounds[i+1]
+		if t1-t0 <= 1e-6 {
+			continue
+		}
+		vc, ac := cover(t0, true), cover(t0, false)
+		p := media.Part{Duration: sec(t1 - t0)}
+		if vc != nil {
+			p.Video = sourceOf(vc, t0, t1)
+		}
+		if ac != nil {
+			p.Audio = sourceOf(ac, t0, t1)
+		}
+		parts = append(parts, p)
+	}
+	return parts
 }
 
 // exportVideo renders the timeline into one file.
@@ -193,13 +309,10 @@ func (a *App) exportVideo() {
 		a.editStatus.Set(locales.ErrorPrefix(locales.MediaToolsMissing()))
 		return
 	}
-	specs := make([]media.ClipSpec, len(clips))
-	for i, c := range clips {
-		specs[i] = media.ClipSpec{
-			Path: c.Path,
-			In:   time.Duration(c.In * float64(time.Second)),
-			Out:  time.Duration(c.Out * float64(time.Second)),
-		}
+	parts := timelineParts(clips)
+	if len(parts) == 0 {
+		a.editStatus.Set(locales.ErrorPrefix(locales.NoClips()))
+		return
 	}
 	go func() {
 		out, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -223,7 +336,7 @@ func (a *App) exportVideo() {
 		defer a.editRunning.Set(false)
 		a.editProgress.Set(0)
 		a.editStatus.Set(locales.ExportingVideo())
-		err = tool.Concat(ctx, specs, out, media.ConcatOptions{
+		err = tool.ConcatParts(ctx, parts, out, media.ConcatOptions{
 			Decode:    a.decodeOptions(),
 			Encode:    a.encodeOptions(),
 			Watermark: a.watermarkSpec(),
@@ -340,8 +453,7 @@ func (a *App) editPage() {
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Button(locales.AddClips()).OnClick(a.addClips)
 			ui.Button(locales.SplitClip()).OnClick(a.splitAtPlayhead)
-			ui.Button(locales.MoveUp()).OnClick(func() { a.moveClip(-1) }).Disabled(a.editRunning)
-			ui.Button(locales.MoveDown()).OnClick(func() { a.moveClip(1) }).Disabled(a.editRunning)
+			ui.Button(locales.Unlink()).OnClick(a.unlinkClip).Disabled(a.editRunning)
 			ui.Button(locales.RemoveClip()).OnClick(a.removeClip).Disabled(a.editRunning)
 		})
 
@@ -375,10 +487,12 @@ func (a *App) editPage() {
 			func() { ui.Text(locales.NoClips()).Style(mutedStyle) },
 			func() {
 				cols := []ui.TableColumn{
-					{Title: "文件", ID: "name", MinWidth: 240},
-					{Title: "入点", ID: "in", Width: 90},
-					{Title: "出点", ID: "out", Width: 90},
-					{Title: "时长", ID: "dur", Width: 90},
+					{Title: "文件", ID: "name", MinWidth: 200},
+					{Title: "轨道", ID: "track", Width: 70},
+					{Title: "起始", ID: "start", Width: 80},
+					{Title: "入点", ID: "in", Width: 80},
+					{Title: "出点", ID: "out", Width: 80},
+					{Title: "时长", ID: "dur", Width: 80},
 				}
 				ui.Table(a.editClips, func(c EditClip) int { return c.ID }, cols,
 					func(c EditClip, col int) {
@@ -386,20 +500,26 @@ func (a *App) editPage() {
 						case 0:
 							ui.Text(c.Name).Style(s.NoWrap(true))
 						case 1:
-							ui.Textf("%.2f", c.In)
+							ui.Text(trackName(c.Track))
 						case 2:
+							ui.Textf("%.2f", c.Start)
+						case 3:
+							ui.Textf("%.2f", c.In)
+						case 4:
 							if c.Out > 0 {
 								ui.Textf("%.2f", c.Out)
 							} else {
 								ui.Text("end")
 							}
-						case 3:
+						case 5:
 							ui.Textf("%.2f", c.length())
 						}
 					}).Select(a.editSelected).Style(s.Height(220))
 			})
 
 		ui.Row().Style(rowStyle).Children(func() {
+			ui.Text("起始（秒）")
+			ui.NumberInput(a.editStart, 0, 36000, 0.1).Style(s.Width(110))
 			ui.Text(locales.ClipIn())
 			ui.NumberInput(a.editIn, 0, 36000, 0.1).Style(s.Width(110))
 			ui.Text(locales.ClipOut())

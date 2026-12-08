@@ -1091,28 +1091,16 @@ func (msgs Messages) NothingToSplit() string {
 	return Catalog.Format(msgs.locale, "nothingToSplit", nil)
 }
 
-// MoveUp says "上移"
+// Unlink says "取消组合"
 // in the language the app shows.
-func MoveUp() string {
-	return i18n.Say(func(l string) string { return In(l).MoveUp() })
+func Unlink() string {
+	return i18n.Say(func(l string) string { return In(l).Unlink() })
 }
 
-// MoveUp says "上移"
+// Unlink says "取消组合"
 // in the language of msgs.
-func (msgs Messages) MoveUp() string {
-	return Catalog.Format(msgs.locale, "moveUp", nil)
-}
-
-// MoveDown says "下移"
-// in the language the app shows.
-func MoveDown() string {
-	return i18n.Say(func(l string) string { return In(l).MoveDown() })
-}
-
-// MoveDown says "下移"
-// in the language of msgs.
-func (msgs Messages) MoveDown() string {
-	return Catalog.Format(msgs.locale, "moveDown", nil)
+func (msgs Messages) Unlink() string {
+	return Catalog.Format(msgs.locale, "unlink", nil)
 }
 
 // RemoveClip says "删除"

@@ -92,14 +92,18 @@ func TestEditOperations(t *testing.T) {
 		{ID: 3, Name: "c.wav", Duration: 8},
 	})
 
-	a.editSelected.Set(0)
-	a.moveClip(1)
-	if got := a.editClips.Peek(); got[0].ID != 2 || got[1].ID != 1 {
-		t.Fatalf("after moving down: %+v", got)
-	}
+	a.editSelected.Set(1)
 	a.removeClip()
 	if got := a.editClips.Peek(); len(got) != 2 || got[1].ID != 3 {
 		t.Fatalf("after removing: %+v", got)
+	}
+
+	// Unlinking makes a separate video and audio clip.
+	a.editSelected.Set(1)
+	a.unlinkClip()
+	got := a.editClips.Peek()
+	if len(got) != 3 || got[1].Track != trackVideo || got[2].Track != trackAudio || got[1].ID == got[2].ID {
+		t.Fatalf("after unlinking: %+v", got)
 	}
 
 	a.editSelected.Set(0)
@@ -138,8 +142,8 @@ func TestClipLength(t *testing.T) {
 
 func TestLayoutClips(t *testing.T) {
 	starts, total := layoutClips([]EditClip{
-		{Duration: 10},
-		{Duration: 0, In: 2, Out: 5},
+		{Duration: 10, Start: 0},
+		{Duration: 3, Start: 10},
 	})
 	if total != 13 || starts[0] != 0 || starts[1] != 10 {
 		t.Errorf("starts %v total %v", starts, total)
@@ -173,19 +177,26 @@ func TestSnapTo(t *testing.T) {
 	}
 }
 
-func TestDragReorder(t *testing.T) {
+func TestDragMove(t *testing.T) {
 	a := New()
-	a.editClips.Set([]EditClip{{ID: 1, Duration: 10}, {ID: 2, Duration: 10}, {ID: 3, Duration: 10}})
+	a.editClips.Set([]EditClip{
+		{ID: 1, Duration: 10, Start: 0},
+		{ID: 2, Duration: 10, Start: 10},
+	})
 	a.timelineZoom.Set(10)
 	a.dragIndex = 0
-	// 25 s lands in the third slot.
-	a.dragReorder(timelineHeaderW+250, 10)
-	got := a.editClips.Peek()
-	if len(got) != 3 || got[0].ID != 2 || got[1].ID != 3 || got[2].ID != 1 {
-		t.Errorf("after reorder: %+v", got)
+	a.dragStartX = timelineHeaderW
+	a.dragStartPos = 0
+	a.dragMove(timelineHeaderW+250, 10) // +25 s
+	if got := a.editClips.Peek()[0].Start; got != 25 {
+		t.Errorf("start = %v, want 25", got)
 	}
-	if a.editSelected.Peek() != 2 {
-		t.Errorf("selection = %d, want 2", a.editSelected.Peek())
+	// Dragging left of zero clamps.
+	a.dragStartX = timelineHeaderW
+	a.dragStartPos = 0
+	a.dragMove(timelineHeaderW-100, 10)
+	if got := a.editClips.Peek()[0].Start; got != 0 {
+		t.Errorf("clamped start = %v, want 0", got)
 	}
 }
 
@@ -196,6 +207,7 @@ func TestDragTrim(t *testing.T) {
 	a.dragIndex = 0
 	a.dragMode = dragTrimRight
 	a.dragStartX = 100
+	a.dragStartPos = 0
 	a.dragIn, a.dragOut = 0, 10
 	a.dragTrim(120, 10) // +2 s
 	if got := a.editClips.Peek()[0].Out; got != 12 {
@@ -203,10 +215,12 @@ func TestDragTrim(t *testing.T) {
 	}
 	a.dragMode = dragTrimLeft
 	a.dragStartX = 100
+	a.dragStartPos = 0
 	a.dragIn, a.dragOut = 0, 12
-	a.dragTrim(130, 10) // in +3 s
-	if got := a.editClips.Peek()[0].In; got != 3 {
-		t.Errorf("in = %v, want 3", got)
+	a.dragTrim(130, 10) // in +3 s, start +3 s
+	got := a.editClips.Peek()[0]
+	if got.In != 3 || got.Start != 3 {
+		t.Errorf("in = %v start = %v, want 3 and 3", got.In, got.Start)
 	}
 }
 
@@ -432,11 +446,14 @@ func TestDecodeOptions(t *testing.T) {
 }
 
 func TestClipIndexAt(t *testing.T) {
-	clips := []EditClip{{Duration: 10}, {Duration: 5}, {Duration: 8}}
-	starts, _ := layoutClips(clips)
+	clips := []EditClip{
+		{Duration: 10, Start: 0},
+		{Duration: 5, Start: 10},
+		{Duration: 8, Start: 15},
+	}
 	cases := map[float64]int{0: 0, 9.9: 0, 10: 1, 14: 1, 15: 2, 22.9: 2, 23: -1, -1: -1}
 	for sec, want := range cases {
-		if got := clipIndexAt(starts, clips, sec); got != want {
+		if got := clipIndexAt(clips, sec); got != want {
 			t.Errorf("clipIndexAt(%v) = %d, want %d", sec, got, want)
 		}
 	}
@@ -482,36 +499,64 @@ func TestPeakIndex(t *testing.T) {
 func TestSplitAtPlayhead(t *testing.T) {
 	a := New()
 	a.editClips.Set([]EditClip{
-		{ID: 1, Path: "a.wav", Duration: 10, In: 2, Out: 8},
-		{ID: 2, Path: "b.wav", Duration: 5},
+		{ID: 1, Path: "a.wav", Duration: 10, In: 2, Out: 8, Start: 0, Track: trackAV},
+		{ID: 2, Path: "b.wav", Duration: 5, Start: 10, Track: trackVideo},
 	})
-	// The first clip spans 0..6 s on the timeline.
+	// a.wav spans 0..6 s; split it at 2.5.
 	a.playhead.Set(2.5)
 	a.splitAtPlayhead()
 	got := a.editClips.Peek()
 	if len(got) != 3 {
 		t.Fatalf("clips = %+v", got)
 	}
-	if got[0].In != 2 || got[0].Out != 4.5 {
+	if got[0].In != 2 || got[0].Out != 4.5 || got[0].Start != 0 {
 		t.Errorf("left = %+v", got[0])
 	}
-	if got[1].In != 4.5 || got[1].Out != 8 || got[1].ID == got[0].ID {
+	if got[1].In != 4.5 || got[1].Out != 8 || got[1].Start != 2.5 || got[1].ID == got[0].ID {
 		t.Errorf("right = %+v", got[1])
 	}
 	if got[2].ID != 2 {
 		t.Errorf("following clip = %+v", got[2])
 	}
-	if a.editSelected.Peek() != 1 {
-		t.Errorf("selection = %d, want 1", a.editSelected.Peek())
-	}
 
-	// With the playhead past the end, the chosen clip is split in the middle.
-	a.playhead.Set(100)
-	a.editSelected.Set(2)
+	// b.wav spans 10..15 s; split it at 12.
+	a.playhead.Set(12)
 	a.splitAtPlayhead()
 	got = a.editClips.Peek()
-	if len(got) != 4 || got[2].Out != 2.5 || got[3].In != 2.5 {
-		t.Errorf("clips after second split = %+v", got)
+	if len(got) != 4 {
+		t.Fatalf("clips after second split = %+v", got)
+	}
+	if got[2].Out != 2 || got[3].In != 2 || got[3].Start != 12 {
+		t.Errorf("b halves = %+v %+v", got[2], got[3])
+	}
+}
+
+func TestTimelineParts(t *testing.T) {
+	clips := []EditClip{
+		{ID: 1, Path: "v.mp4", Start: 0, In: 0, Out: 10, Track: trackVideo},
+		{ID: 2, Path: "a.wav", Start: 2, In: 5, Out: 20, Track: trackAudio},
+	}
+	parts := timelineParts(clips)
+	if len(parts) != 3 {
+		t.Fatalf("parts = %+v", parts)
+	}
+	if parts[0].Video == nil || parts[0].Audio != nil ||
+		parts[0].Video.In != 0 || parts[0].Video.Out != sec(2) {
+		t.Errorf("part 0 = %+v", parts[0])
+	}
+	if parts[1].Video == nil || parts[1].Audio == nil ||
+		parts[1].Video.In != sec(2) || parts[1].Audio.In != sec(5) || parts[1].Audio.Out != sec(13) {
+		t.Errorf("part 1 = %+v", parts[1])
+	}
+	if parts[2].Video != nil || parts[2].Audio == nil ||
+		parts[2].Audio.In != sec(13) || parts[2].Audio.Out != sec(20) {
+		t.Errorf("part 2 = %+v", parts[2])
+	}
+
+	// A gap keeps its place with black and silence.
+	gap := timelineParts([]EditClip{{Path: "a.wav", Start: 5, Duration: 5, Track: trackAudio}})
+	if len(gap) != 2 || gap[0].Video != nil || gap[0].Audio != nil || gap[0].Duration != sec(5) {
+		t.Errorf("gap parts = %+v", gap)
 	}
 }
 

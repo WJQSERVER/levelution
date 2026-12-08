@@ -144,6 +144,7 @@ type App struct {
 	wmMargin     *ui.Signal[float64]
 	editClips    *ui.Signal[[]EditClip]
 	editSelected *ui.Signal[int]
+	editStart    *ui.Signal[float64]
 	editIn       *ui.Signal[float64]
 	editOut      *ui.Signal[float64]
 	editRunning  *ui.Signal[bool]
@@ -171,6 +172,7 @@ type App struct {
 	dragMode     int
 	dragIndex    int
 	dragStartX   float32
+	dragStartPos float64
 	dragIn       float64
 	dragOut      float64
 
@@ -315,6 +317,7 @@ func New() *App {
 		wmMargin:         ui.NewSignal(p.WatermarkMargin),
 		editClips:        newSliceSignal[EditClip](),
 		editSelected:     ui.NewSignal(0),
+		editStart:        ui.NewSignal(0.0),
 		editIn:           ui.NewSignal(0.0),
 		editOut:          ui.NewSignal(0.0),
 		editRunning:      ui.NewSignal(false),

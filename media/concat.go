@@ -139,27 +139,73 @@ type ConcatOptions struct {
 	Progress  ProgressFunc
 }
 
-// Concat joins clips into one MP4: each is trimmed, scaled and letterboxed to
-// a common size, given silent audio or a black picture when it lacks one, and
-// then the parts are joined without re-encoding again.
+// SourceSpec is one stream of a part: a file and a trimmed range.
+type SourceSpec struct {
+	Path string
+	In   time.Duration
+	Out  time.Duration // 0 = to the end
+}
+
+// Part is one piece of the output: a video source, an audio source or both.
+// A nil side is black or silence.
+type Part struct {
+	Video *SourceSpec
+	Audio *SourceSpec
+	// Duration is the part's length when neither side gives one (a gap).
+	Duration time.Duration
+}
+
+// sourceDur is a source's trimmed length, given its probed info.
+func sourceDur(src *SourceSpec, info Info) time.Duration {
+	if src == nil {
+		return 0
+	}
+	d := src.Out - src.In
+	if d <= 0 && info.Duration > 0 {
+		d = info.Duration - src.In
+	}
+	if d < 0 {
+		return 0
+	}
+	return d
+}
+
+// Concat joins clips that carry both streams.
 func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts ConcatOptions) error {
+	parts := make([]Part, len(clips))
+	for i, c := range clips {
+		src := SourceSpec{Path: c.Path, In: c.In, Out: c.Out}
+		parts[i] = Part{Video: &src, Audio: &src}
+	}
+	return t.ConcatParts(ctx, parts, out, opts)
+}
+
+// ConcatParts joins parts into one MP4: each is trimmed, scaled and
+// letterboxed to a common size, given silent audio or a black picture when it
+// lacks one, and then the encoded parts are joined without re-encoding again.
+func (t Tool) ConcatParts(ctx context.Context, parts []Part, out string, opts ConcatOptions) error {
 	if !t.Available() {
 		return fmt.Errorf("ffmpeg not found")
 	}
-	if len(clips) == 0 {
+	if len(parts) == 0 {
 		return fmt.Errorf("no clips")
 	}
-	enc := opts.Encode
-	fps := enc.FPS
+	fps := opts.Encode.FPS
 	if fps <= 0 {
 		fps = 30
 	}
-	width, height := enc.Width, enc.Height
+	width, height := opts.Encode.Width, opts.Encode.Height
 	if width <= 0 || height <= 0 {
 		width, height = 1280, 720
 		if t.ProbeAvailable() {
-			if info, err := t.Probe(ctx, clips[0].Path); err == nil && info.HasVideo && info.Width > 0 {
-				width, height = info.Width, info.Height
+			for _, p := range parts {
+				if p.Video == nil {
+					continue
+				}
+				if info, err := t.Probe(ctx, p.Video.Path); err == nil && info.HasVideo && info.Width > 0 {
+					width, height = info.Width, info.Height
+					break
+				}
 			}
 		}
 	}
@@ -167,26 +213,54 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 	width &^= 1
 	height &^= 1
 
-	type part struct {
-		spec ClipSpec
-		info Info
-		dur  time.Duration
-	}
-	parts := make([]part, len(clips))
-	var total time.Duration
-	for i, c := range clips {
+	infos := map[string]Info{}
+	probed := map[string]bool{}
+	probe := func(path string) (Info, bool) {
+		if info, ok := infos[path]; ok {
+			return info, probed[path]
+		}
 		var info Info
+		ok := false
 		if t.ProbeAvailable() {
-			info, _ = t.Probe(ctx, c.Path)
+			var err error
+			info, err = t.Probe(ctx, path)
+			ok = err == nil
 		}
-		dur := c.Out - c.In
-		if dur <= 0 && info.Duration > 0 {
-			dur = info.Duration - c.In
+		infos[path] = info
+		probed[path] = ok
+		return info, ok
+	}
+
+	durs := make([]time.Duration, len(parts))
+	var total time.Duration
+	for i := range parts {
+		p := &parts[i]
+		var vi, ai Info
+		var vok, aok bool
+		if p.Video != nil {
+			vi, vok = probe(p.Video.Path)
 		}
-		if dur > 0 {
-			total += dur
+		if p.Audio != nil {
+			ai, aok = probe(p.Audio.Path)
 		}
-		parts[i] = part{spec: c, info: info, dur: dur}
+		// A source that was asked for but has no such stream is replaced
+		// by the synthetic one.
+		if p.Video != nil && vok && !vi.HasVideo {
+			p.Video = nil
+		}
+		if p.Audio != nil && aok && !ai.HasAudio {
+			p.Audio = nil
+		}
+		vd, ad := sourceDur(p.Video, vi), sourceDur(p.Audio, ai)
+		if ad > vd {
+			durs[i] = ad
+		} else {
+			durs[i] = vd
+		}
+		if durs[i] <= 0 {
+			durs[i] = p.Duration
+		}
+		total += durs[i]
 	}
 
 	dir, err := scratchDir()
@@ -200,16 +274,16 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		out := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
+		partOut := filepath.Join(dir, fmt.Sprintf("part%03d.mp4", i))
 		base := done
-		err := t.normalizePart(ctx, p.spec, p.info, p.dur, out, width, height, fps, opts.Decode, enc, opts.Watermark, opts.Video,
-			func(d, tot time.Duration) {
+		err := t.normalizePart(ctx, p, durs[i], partOut, width, height, fps, opts.Decode, opts.Encode,
+			opts.Watermark, opts.Video, func(d, tot time.Duration) {
 				report(opts.Progress, base+d, total)
 			})
 		if err != nil {
 			return fmt.Errorf("clip %d: %w", i+1, err)
 		}
-		done += p.dur
+		done += durs[i]
 		report(opts.Progress, done, total)
 	}
 
@@ -234,29 +308,43 @@ func (t Tool) Concat(ctx context.Context, clips []ClipSpec, out string, opts Con
 	return nil
 }
 
-// normalizePart re-encodes one clip to the common format of the concat, with
-// the watermark burned in when one is set.
-func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time.Duration,
+// normalizePart re-encodes one part to the common format of the concat, with
+// the watermark burned in when one is set. The video and audio may come from
+// different files.
+func (t Tool) normalizePart(ctx context.Context, part Part, dur time.Duration,
 	out string, width, height, fps int, dec DecodeOptions, enc EncodeOptions, wm *WatermarkSpec, video *VideoFilters,
 	progress ProgressFunc) error {
 	args := []string{"-hide_banner", "-nostdin", "-y"}
-	if c.In > 0 {
-		args = append(args, "-ss", formatSeconds(c.In))
-	}
-	args = append(args, dec.args()...)
-	args = append(args, "-i", c.Path)
 
-	// A clip without a picture gets a black one, and one without sound gets
+	nextInput := 0
+	videoIdx, audioIdx := -1, -1
+	if part.Video != nil {
+		if part.Video.In > 0 {
+			args = append(args, "-ss", formatSeconds(part.Video.In))
+		}
+		args = append(args, dec.args()...)
+		args = append(args, "-i", part.Video.Path)
+		videoIdx = nextInput
+		nextInput++
+	}
+	if part.Audio != nil {
+		if part.Audio.In > 0 {
+			args = append(args, "-ss", formatSeconds(part.Audio.In))
+		}
+		args = append(args, dec.args()...)
+		args = append(args, "-i", part.Audio.Path)
+		audioIdx = nextInput
+		nextInput++
+	}
+	// A part without a picture gets a black one, and one without sound gets
 	// silence, so every part has both streams.
-	nextInput := 1
-	videoIdx, audioIdx := 0, 0
-	if !info.HasVideo {
+	if videoIdx < 0 {
 		args = append(args, "-f", "lavfi", "-i",
 			fmt.Sprintf("color=c=black:s=%dx%d:r=%d", width, height, fps))
 		videoIdx = nextInput
 		nextInput++
 	}
-	if !info.HasAudio {
+	if audioIdx < 0 {
 		args = append(args, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo")
 		audioIdx = nextInput
 		nextInput++
@@ -272,14 +360,11 @@ func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time
 		args = append(args, "-t", formatSeconds(dur))
 	}
 
-	// The effect chain runs first: geometry filters such as crop must see
-	// the clip's own size, before the common scaling below.
 	scale := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p",
 		width, height, width, height, fps)
+	vf := ""
 	if video != nil {
-		if fx := video.Filter(dur); fx != "" {
-			scale = fx + "," + scale
-		}
+		vf = video.Filter(dur)
 	}
 	if wmIdx >= 0 {
 		opacity := wm.Opacity
@@ -287,15 +372,19 @@ func (t Tool) normalizePart(ctx context.Context, c ClipSpec, info Info, dur time
 			opacity = 1
 		}
 		var fc strings.Builder
-		fmt.Fprintf(&fc, "[%d:v]%s[base];", videoIdx, scale)
+		if vf != "" {
+			fmt.Fprintf(&fc, "[%d:v]%s,%s[base];", videoIdx, vf, scale)
+		} else {
+			fmt.Fprintf(&fc, "[%d:v]%s[base];", videoIdx, scale)
+		}
 		fmt.Fprintf(&fc, "[%d:v]format=rgba,colorchannelmixer=aa=%.3f[wm];", wmIdx, opacity)
 		fmt.Fprintf(&fc, "[base][wm]overlay=%s[vout]", overlayPosition(wm.Position, wm.Margin))
 		args = append(args, "-filter_complex", fc.String(), "-map", "[vout]")
 	} else {
-		if info.HasVideo {
-			args = append(args, "-vf", scale)
+		if vf != "" {
+			args = append(args, "-vf", vf+","+scale)
 		} else {
-			args = append(args, "-pix_fmt", "yuv420p")
+			args = append(args, "-vf", scale)
 		}
 		args = append(args, "-map", fmt.Sprintf("%d:v", videoIdx))
 	}

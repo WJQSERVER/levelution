@@ -10,14 +10,19 @@ import (
 	"levelution/locales"
 )
 
-// clipIndexAt is the clip under a timeline time, or -1.
-func clipIndexAt(starts []float64, clips []EditClip, sec float64) int {
-	for i := len(clips) - 1; i >= 0; i-- {
-		if sec >= starts[i] && sec < starts[i]+clips[i].length() {
-			return i
+// clipIndexAt is the video clip under a timeline time, or -1.
+func clipIndexAt(clips []EditClip, sec float64) int {
+	best := -1
+	for i, c := range clips {
+		if !c.onVideo() || sec < c.Start || sec >= c.end() {
+			continue
+		}
+		// The clip placed later wins when they overlap.
+		if best < 0 || c.Start >= clips[best].Start {
+			best = i
 		}
 	}
-	return -1
+	return best
 }
 
 // openPreview shows path in the monitor, reusing the player for the same file.
@@ -46,9 +51,8 @@ func (a *App) openPreview(path string) {
 // syncPreviewToPlayhead opens the clip under the playhead and seeks to it.
 func (a *App) syncPreviewToPlayhead() {
 	clips := a.editClips.Peek()
-	starts, _ := layoutClips(clips)
 	sec := a.playhead.Peek()
-	idx := clipIndexAt(starts, clips, sec)
+	idx := clipIndexAt(clips, sec)
 	if idx < 0 {
 		return
 	}
@@ -58,7 +62,7 @@ func (a *App) syncPreviewToPlayhead() {
 	if p == nil {
 		return
 	}
-	offset := sec - starts[idx]
+	offset := sec - clips[idx].Start
 	if offset < 0 {
 		offset = 0
 	}
@@ -74,8 +78,7 @@ func (a *App) previewSelected() {
 		return
 	}
 	a.openPreview(clips[idx].Path)
-	starts, _ := layoutClips(clips)
-	offset := a.playhead.Peek() - starts[idx]
+	offset := a.playhead.Peek() - clips[idx].Start
 	if offset < 0 || offset > clips[idx].length() {
 		offset = 0
 	}
@@ -110,19 +113,18 @@ func (a *App) stopPreview() {
 	p.Pause()
 	p.Seek(0)
 	clips := a.editClips.Peek()
-	starts, _ := layoutClips(clips)
-	if idx := a.editSelected.Peek(); idx >= 0 && idx < len(starts) {
-		a.playhead.Set(starts[idx])
+	if idx := a.editSelected.Peek(); idx >= 0 && idx < len(clips) {
+		a.playhead.Set(clips[idx].Start)
 	}
 }
 
 // followPreview moves the playhead with the player.
 func (a *App) followPreview(p *ui.VideoPlayer) {
 	ui.Watch(func() time.Duration { return p.Position() }, func(pos time.Duration, _ time.Duration) {
-		starts, _ := layoutClips(a.editClips.Peek())
+		clips := a.editClips.Peek()
 		idx := a.editSelected.Peek()
-		if idx >= 0 && idx < len(starts) {
-			a.playhead.Set(starts[idx] + pos.Seconds())
+		if idx >= 0 && idx < len(clips) {
+			a.playhead.Set(clips[idx].Start + pos.Seconds())
 		}
 	})
 }
