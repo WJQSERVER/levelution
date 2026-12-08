@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -16,6 +17,7 @@ import (
 	"levelution/audio"
 	"levelution/crispasr"
 	"levelution/locales"
+	"levelution/models"
 )
 
 type languageChoice struct{ Code, Label string }
@@ -114,6 +116,7 @@ func (a *App) transcribePage() {
 				ui.Text(locales.UltraHead())
 				ui.TextInput(a.ultraHead).Style(s.Grow(1))
 				ui.Button(locales.ChooseFile()).OnClick(a.pickUltraHead)
+				ui.Button("下载").OnClick(a.downloadUltraHead).Disabled(a.downloading)
 			})
 			ui.Row().Style(rowStyle).Children(func() {
 				ui.Text(locales.MinSpeech())
@@ -364,7 +367,56 @@ func (a *App) pollProgress(stop <-chan struct{}) {
 // isUltraAligner reports whether a file is the Ultra aligner base, which can
 // take a separate local-head GGUF.
 func isUltraAligner(name string) bool {
-	return strings.Contains(strings.ToLower(name), "ultra")
+	n := strings.ToLower(name)
+	return strings.Contains(n, "ultra") && strings.Contains(n, "align")
+}
+
+// isUltraHeadFile reports whether a file name is the Ultra local head, a
+// sidecar rather than a model.
+func isUltraHeadFile(name string) bool {
+	return strings.Contains(strings.ToLower(name), "local-head")
+}
+
+// ultraHeadURL is where the converted local head is published.
+func ultraHeadURL() string {
+	return "https://huggingface.co/" + ultraRepo + "/resolve/main/head/ultra-local-head-f32.gguf"
+}
+
+// downloadUltraHead fetches the local head next to the models and selects it.
+func (a *App) downloadUltraHead() {
+	if a.downloading.Peek() {
+		return
+	}
+	url := ultraHeadURL()
+	dest := filepath.Join(a.modelDir.Peek(), "ultra-local-head-f32.gguf")
+	a.downloading.Set(true)
+	a.downloadProgress.Set(0)
+	a.downloadStatus.Set(locales.Downloading())
+	go func() {
+		defer a.downloading.Set(false)
+		if _, err := os.Stat(dest); err == nil {
+			a.ultraHead.Set(dest)
+			a.downloadProgress.Set(1)
+			a.downloadStatus.Set(locales.DownloadDone())
+			return
+		}
+		_, err := models.DownloadTo(context.Background(), url, dest, models.DownloadOptions{
+			SHA256: a.hfSHA256(url),
+			Progress: func(done, total int64) {
+				if total > 0 {
+					a.downloadProgress.Set(float64(done) / float64(total))
+				}
+			},
+		})
+		if err != nil {
+			a.downloadStatus.Set(locales.ErrorPrefix(err.Error()))
+			return
+		}
+		a.ultraHead.Set(dest)
+		a.downloadProgress.Set(1)
+		a.downloadStatus.Set(locales.DownloadDone())
+		a.scanModels()
+	}()
 }
 
 func (a *App) pickUltraHead() {

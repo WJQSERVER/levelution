@@ -25,6 +25,7 @@ type prefs struct {
 	Hotwords       string  `json:"hotwords"`
 	AlignOffsetSec float64 `json:"align_offset_seconds"`
 	Denoise        bool    `json:"denoise"`
+	UltraHeadPath  string  `json:"ultra_head_path"`
 
 	Appearance string `json:"appearance"`  // system | light | dark
 	FontFamily string `json:"font_family"` // "" is the system font
@@ -113,6 +114,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 			AutoChunk:         a.autoChunk.Get(),
 			Hotwords:          a.hotwords.Get(),
 			AlignOffsetSec:    a.alignOffset.Get(),
+			UltraHeadPath:     a.ultraHead.Get(),
 			Denoise:           a.denoise.Get(),
 			Appearance:        appearanceCode(a.appearance.Get()),
 			FontFamily:        fontFamilyOf(a.fontChoice.Get()),
@@ -143,6 +145,7 @@ func (a *App) prefsSnapshot(tracked bool) prefs {
 		AutoChunk:         a.autoChunk.Peek(),
 		Hotwords:          a.hotwords.Peek(),
 		AlignOffsetSec:    a.alignOffset.Peek(),
+		UltraHeadPath:     a.ultraHead.Peek(),
 		Denoise:           a.denoise.Peek(),
 		Appearance:        appearanceCode(a.appearance.Peek()),
 		FontFamily:        fontFamilyOf(a.fontChoice.Peek()),

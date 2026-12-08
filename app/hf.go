@@ -32,6 +32,9 @@ func resolveTarget(t quantTarget) (endpoint, repo, revision, file string, ok boo
 	return "", "", "", "", false
 }
 
+// ultraRepo hosts the Ultra aligner's quantizations and local head.
+const ultraRepo = "wjqserver/Qwen3-ForcedAligner-Ultra-GGUF"
+
 // quantTargets are the models that offer several quantizations: the registry
 // entries, and the Cohere 2 repos the registry has no entries for yet.
 func (a *App) quantTargets() []quantTarget {
@@ -48,6 +51,8 @@ func (a *App) quantTargets() []quantTarget {
 			out = append(out, quantTarget{Label: "Wav2Vec2 (ja)", URL: entry.URL})
 		}
 	}
+	// The Ultra aligner and its local head are not in the registry.
+	out = append(out, quantTarget{Label: "Qwen3 Ultra 对齐器", Repo: ultraRepo})
 	// Cohere 2 needs the cohere_v2 runtime (CrispASR v0.8.57+).
 	if a.backends["cohere_v2"] {
 		out = append(out,

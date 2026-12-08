@@ -274,7 +274,7 @@ func New() *App {
 		fontPath:         ui.NewSignal(p.FontPath),
 		fontFamilies:     newSliceSignal[ui.FontFamily](),
 		alignerFiles:     map[string]bool{},
-		ultraHead:        ui.NewSignal(""),
+		ultraHead:        ui.NewSignal(p.UltraHeadPath),
 		ffmpegPath:       ui.NewSignal(p.FFmpegPath),
 		ffprobePath:      ui.NewSignal(p.FFprobePath),
 		mediaToolsStatus: ui.NewSignal(""),
@@ -582,6 +582,10 @@ func (a *App) scanModels() {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		if path == a.ultraHead.Peek() || isUltraHeadFile(name) {
+			// The Ultra aligner's local head is a sidecar, not a model.
+			continue
+		}
 		m := ModelFile{Path: path, Name: name}
 		if info, err := e.Info(); err == nil {
 			m.Size = info.Size()
