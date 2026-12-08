@@ -29,9 +29,10 @@ const (
 
 const ggufMagic = 0x46554747 // "GGUF"
 
-// GGUFQuantLevel reads general.file_type from a GGUF file's metadata and
-// names it ("Q4_K_M", "F16", ...). It is the authoritative level: the file
-// name is only a hint. Returns "" when the file declares none.
+// GGUFQuantLevel reads the level a GGUF file is mostly made of: the type
+// most of its elements have, named ("Q4_K", "Q8_0", ...), or general.file_type
+// when the file has no tensors. It is the authoritative level: the file name is
+// only a hint. Returns "" when the file declares none.
 func GGUFQuantLevel(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -39,6 +40,14 @@ func GGUFQuantLevel(path string) (string, error) {
 	}
 	defer f.Close()
 	return ggufQuantLevel(f)
+}
+
+// ggmlTypeNames name the tensor types of a quantized file, by ggml_type.
+var ggmlTypeNames = map[uint32]string{
+	0: "F32", 1: "F16", 2: "Q4_0", 3: "Q4_1", 6: "Q5_0", 7: "Q5_1", 8: "Q8_0", 9: "Q8_1",
+	10: "Q2_K", 11: "Q3_K", 12: "Q4_K", 13: "Q5_K", 14: "Q6_K", 15: "Q8_K",
+	16: "IQ2_XXS", 17: "IQ2_XS", 18: "IQ3_XXS", 19: "IQ1_S", 20: "IQ4_NL", 21: "IQ3_S",
+	22: "IQ2_S", 23: "IQ4_XS", 29: "IQ1_M", 30: "BF16", 34: "TQ1_0", 35: "TQ2_0", 36: "MXFP4",
 }
 
 func ggufQuantLevel(r io.Reader) (string, error) {
@@ -57,7 +66,8 @@ func ggufQuantLevel(r io.Reader) (string, error) {
 	if version < 2 || version > 3 {
 		return "", fmt.Errorf("unsupported GGUF version %d", version)
 	}
-	if _, err := g.u64(); err != nil { // tensor count
+	nTensors, err := g.u64()
+	if err != nil {
 		return "", err
 	}
 	nKV, err := g.u64()
@@ -67,6 +77,8 @@ func ggufQuantLevel(r io.Reader) (string, error) {
 	if nKV > 1<<20 {
 		return "", errors.New("implausible GGUF metadata count")
 	}
+	var fileType uint32
+	hasFileType := false
 	for i := uint64(0); i < nKV; i++ {
 		key, err := g.str()
 		if err != nil {
@@ -76,19 +88,61 @@ func ggufQuantLevel(r io.Reader) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if key == "general.file_type" {
-			if typ != ggufUint32 {
-				return "", fmt.Errorf("general.file_type has type %d", typ)
-			}
+		if key == "general.file_type" && typ == ggufUint32 {
 			v, err := g.u32()
 			if err != nil {
 				return "", err
 			}
-			return fileTypeName(v), nil
+			fileType, hasFileType = v, true
+			continue
 		}
 		if err := g.skip(typ, 0); err != nil {
 			return "", err
 		}
+	}
+
+	// The tensor types are the truth: general.file_type follows different
+	// enums among the programs that write GGUF (llama.cpp's ftype has
+	// Q3_K_M where CrispASR's has Q4_K), and a file may hold a mix.
+	byType := map[uint32]uint64{}
+	for i := uint64(0); i < nTensors; i++ {
+		if _, err := g.str(); err != nil {
+			return "", err
+		}
+		dims, err := g.u32()
+		if err != nil {
+			return "", err
+		}
+		elems := uint64(1)
+		for j := uint32(0); j < dims; j++ {
+			d, err := g.u64()
+			if err != nil {
+				return "", err
+			}
+			elems *= d
+		}
+		typ, err := g.u32()
+		if err != nil {
+			return "", err
+		}
+		if _, err := g.u64(); err != nil { // offset
+			return "", err
+		}
+		byType[typ] += elems
+	}
+	bestType, bestElems := uint32(0), uint64(0)
+	for typ, elems := range byType {
+		if elems > bestElems || (elems == bestElems && typ < bestType) {
+			bestType, bestElems = typ, elems
+		}
+	}
+	if bestElems > 0 {
+		if name, ok := ggmlTypeNames[bestType]; ok {
+			return name, nil
+		}
+	}
+	if hasFileType {
+		return fileTypeName(fileType), nil
 	}
 	return "", nil
 }

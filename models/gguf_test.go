@@ -15,11 +15,23 @@ func (b *ggufBuilder) str(s string) {
 	b.WriteString(s)
 }
 
-func (b *ggufBuilder) header(nKV uint64) {
+func (b *ggufBuilder) headerT(nTensors, nKV uint64) {
 	b.WriteString("GGUF")
 	b.u32(3)
-	b.u64(0) // tensors
+	b.u64(nTensors)
 	b.u64(nKV)
+}
+
+func (b *ggufBuilder) header(nKV uint64) { b.headerT(0, nKV) }
+
+func (b *ggufBuilder) tensor(name string, typ uint32, dims ...uint64) {
+	b.str(name)
+	b.u32(uint32(len(dims)))
+	for _, d := range dims {
+		b.u64(d)
+	}
+	b.u32(typ)
+	b.u64(0) // offset
 }
 
 func TestGGUFQuantLevel(t *testing.T) {
@@ -86,6 +98,27 @@ func TestGGUFQuantLevelInvalid(t *testing.T) {
 	b.u32(ggufUint32)
 	if _, err := ggufQuantLevel(&b.Buffer); err == nil {
 		t.Error("truncated metadata did not fail")
+	}
+}
+
+func TestGGUFQuantLevelFromTensors(t *testing.T) {
+	var b ggufBuilder
+	b.headerT(3, 1)
+	b.str("general.file_type")
+	b.u32(ggufUint32)
+	// The value CrispASR's quantizer writes for Q4_K, which llama.cpp's
+	// ftype enum would call Q3_K_M.
+	b.u32(12)
+	b.tensor("a", 8, 1024)  // Q8_0
+	b.tensor("b", 12, 4096) // Q4_K, the most elements
+	b.tensor("c", 0, 8)     // F32
+
+	got, err := ggufQuantLevel(&b.Buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "Q4_K" {
+		t.Errorf("quant = %q, want Q4_K", got)
 	}
 }
 
