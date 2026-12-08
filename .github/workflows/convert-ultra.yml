@@ -1,0 +1,164 @@
+name: Convert Ultra aligner
+
+# Converts the pinned Qwen3-ForcedAligner-Ultra local head to the F32 GGUF
+# the CrispASR loader requires, quantizes the published F16 aligner with
+# CrispASR's own quantizer, and uploads everything to Hugging Face.
+#
+# Manual only: it needs the HF_TOKEN secret (a write token of the repo's
+# owner). Artifacts are kept as workflow artifacts as well.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hf_repo:
+        description: Hugging Face model repo to upload to
+        required: true
+        default: wjqserver/Qwen3-ForcedAligner-Ultra-GGUF
+        type: string
+      upload:
+        description: Upload to Hugging Face (off keeps the files as artifacts)
+        required: false
+        default: true
+        type: boolean
+      crispasr_ref:
+        description: CrispASR ref to build the quantizer from
+        required: false
+        default: v0.8.56
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CRISPASR_REF: v0.8.56
+  # The published F16 aligner.
+  MAIN_REPO: cstr/qwen3-forced-aligner-ultra-GGUF
+  MAIN_REVISION: 992f8360e1e99cc5dae6bb162c530cd927e14a30
+  MAIN_FILE: qwen3-forced-aligner-ultra-f16.gguf
+  MAIN_SHA256: 4894fc4d185bfeaf15d1e8ca02ffa9f98600b1105024be2d0b28dc8ba3e67ef5
+  # The pinned upstream checkpoint, for its local_head files.
+  HEAD_REPO: 17slever17/Qwen3-ForcedAligner-Ultra
+  HEAD_REVISION: 765dc1d714e4c80196782a5df5bfbcb3e1416736
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout Levelution
+        uses: actions/checkout@v6
+
+      - name: Checkout CrispASR
+        uses: actions/checkout@v6
+        with:
+          repository: CrispStrobe/CrispASR
+          ref: ${{ inputs.crispasr_ref || env.CRISPASR_REF }}
+          submodules: recursive
+          path: crispasr
+
+      - name: Install build and conversion dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake make g++ curl
+          python3 -m venv venv
+          venv/bin/pip install --upgrade pip
+          venv/bin/pip install numpy safetensors gguf huggingface_hub
+
+      - name: Build crispasr-quantize
+        run: |
+          cmake -S crispasr -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCRISPASR_BUILD_EXAMPLES=ON \
+            -DCRISPASR_BUILD_TESTS=OFF \
+            -DCRISPASR_BUILD_SERVER=OFF
+          cmake --build build -j "$(nproc)" --target crispasr-quantize
+          build/bin/crispasr-quantize 2>&1 | head -2 || true
+
+      - name: Fetch the F16 aligner
+        run: |
+          curl -fL --retry 3 --retry-delay 5 -o "$MAIN_FILE" \
+            "https://huggingface.co/$MAIN_REPO/resolve/$MAIN_REVISION/$MAIN_FILE"
+          echo "$MAIN_SHA256  $MAIN_FILE" | sha256sum -c -
+
+      - name: Fetch the pinned local head
+        run: |
+          mkdir -p head-src
+          for f in config.json normalizer.json model.safetensors; do
+            curl -fL --retry 3 --retry-delay 5 -o "head-src/$f" \
+              "https://huggingface.co/$HEAD_REPO/resolve/$HEAD_REVISION/local_head/$f"
+          done
+
+      - name: Convert the head
+        # The CrispASR loader requires every head tensor in F32, so the head
+        # is converted, not quantized.
+        run: |
+          mkdir -p out/head
+          venv/bin/python crispasr/models/convert-qwen3-ultra-head-to-gguf.py \
+            --input head-src --output out/head/ultra-local-head-f32.gguf
+
+      - name: Quantize the aligner
+        run: |
+          for type in q8_0 q4_k; do
+            build/bin/crispasr-quantize "$MAIN_FILE" \
+              "out/qwen3-forced-aligner-ultra-$type.gguf" "$type"
+          done
+          rm -f "$MAIN_FILE"
+
+      - name: Write the model card
+        run: |
+          cp scripts/hf-ultra/LICENSE out/LICENSE
+          cat > out/README.md <<'EOF'
+          ---
+          license: apache-2.0
+          base_model: 17slever17/Qwen3-ForcedAligner-Ultra
+          tags:
+            - gguf
+            - forced-alignment
+            - qwen3
+          ---
+
+          # Qwen3-ForcedAligner-Ultra GGUF (Q8_0, Q4_K) with the local head
+
+          Quantizations of the F16 GGUF published at
+          [cstr/qwen3-forced-aligner-ultra-GGUF](https://huggingface.co/cstr/qwen3-forced-aligner-ultra-GGUF)
+          (revision `992f8360`), itself converted from
+          [17slever17/Qwen3-ForcedAligner-Ultra](https://huggingface.co/17slever17/Qwen3-ForcedAligner-Ultra)
+          (revision `765dc1d7`).
+
+          | File | Type | Notes |
+          |---|---|---|
+          | `qwen3-forced-aligner-ultra-q8_0.gguf` | Q8_0 | Near-lossless |
+          | `qwen3-forced-aligner-ultra-q4_k.gguf` | Q4_K | CrispASR's per-architecture recipe (sensitive tensors stay at a higher type) |
+          | `head/ultra-local-head-f32.gguf` | F32 | The optional local boundary-refinement head |
+
+          The head must stay F32: the CrispASR loader requires every tensor of
+          it in `GGML_TYPE_F32`, and it is only about 1.6 MB. It is used with
+          the Ultra aligner base through `crispasr_align_words_ultra_abi`.
+
+          Made with CrispASR `v0.8.56`: the quants with `crispasr-quantize`,
+          the head with `models/convert-qwen3-ultra-head-to-gguf.py` from the
+          pinned revision.
+
+          Both upstream models are Apache-2.0; see `LICENSE`.
+          EOF
+
+      - name: Upload the files as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ultra-aligner
+          path: out
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload to Hugging Face
+        if: inputs.upload
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::HF_TOKEN is not set in the repository secrets"
+            exit 1
+          fi
+          venv/bin/python scripts/hf-ultra/upload.py \
+            --repo "${{ inputs.hf_repo }}" --dir out
