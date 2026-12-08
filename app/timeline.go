@@ -240,7 +240,7 @@ func peakIndex(n int, c EditClip, col, cols int) (int, bool) {
 // drawWaveform paints the trimmed clip's peaks inside box.
 func (a *App) drawWaveform(p *ui.Painter, box ui.Rect, c EditClip, col s.Color) {
 	a.waveMu.Lock()
-	peaks := a.waveforms[c.ID]
+	peaks := a.waveforms[c.Path]
 	a.waveMu.Unlock()
 	if len(peaks) == 0 {
 		return
@@ -424,7 +424,7 @@ func (a *App) dragTrim(x float32, pps float64) {
 // a changed ffmpeg path or a failed first attempt.
 func (a *App) regenerateWaveforms() {
 	a.waveMu.Lock()
-	a.waveforms = map[int][]wavePeak{}
+	a.waveforms = map[string][]wavePeak{}
 	a.waveMu.Unlock()
 	for _, c := range a.editClips.Peek() {
 		a.startWaveform(c)
@@ -435,7 +435,7 @@ func (a *App) regenerateWaveforms() {
 // startWaveform computes a clip's waveform once, in the background.
 func (a *App) startWaveform(c EditClip) {
 	a.waveMu.Lock()
-	_, ok := a.waveforms[c.ID]
+	_, ok := a.waveforms[c.Path]
 	a.waveMu.Unlock()
 	if ok {
 		return
@@ -455,7 +455,7 @@ func (a *App) startWaveform(c EditClip) {
 			peaks[i] = wavePeak{Lo: pk[0], Hi: pk[1]}
 		}
 		a.waveMu.Lock()
-		a.waveforms[c.ID] = peaks
+		a.waveforms[c.Path] = peaks
 		a.waveMu.Unlock()
 		a.waveRevision.Update(func(v int) int { return v + 1 })
 	}()

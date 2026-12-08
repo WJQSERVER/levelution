@@ -1067,6 +1067,30 @@ func (msgs Messages) AddClips() string {
 	return Catalog.Format(msgs.locale, "addClips", nil)
 }
 
+// SplitClip says "切割"
+// in the language the app shows.
+func SplitClip() string {
+	return i18n.Say(func(l string) string { return In(l).SplitClip() })
+}
+
+// SplitClip says "切割"
+// in the language of msgs.
+func (msgs Messages) SplitClip() string {
+	return Catalog.Format(msgs.locale, "splitClip", nil)
+}
+
+// NothingToSplit says "播放头不在片段内部，无法切割"
+// in the language the app shows.
+func NothingToSplit() string {
+	return i18n.Say(func(l string) string { return In(l).NothingToSplit() })
+}
+
+// NothingToSplit says "播放头不在片段内部，无法切割"
+// in the language of msgs.
+func (msgs Messages) NothingToSplit() string {
+	return Catalog.Format(msgs.locale, "nothingToSplit", nil)
+}
+
 // MoveUp says "上移"
 // in the language the app shows.
 func MoveUp() string {

@@ -163,7 +163,7 @@ type App struct {
 	playhead     *ui.Signal[float64]
 	waveRevision *ui.Signal[int]
 	waveMu       sync.Mutex
-	waveforms    map[int][]wavePeak
+	waveforms    map[string][]wavePeak
 	scrubbing    bool
 	scrollX      *ui.Signal[float64]
 	showWaves    *ui.Signal[bool]
@@ -325,7 +325,7 @@ func New() *App {
 		timelineZoom:     ui.NewSignal(40.0),
 		playhead:         ui.NewSignal(0.0),
 		waveRevision:     ui.NewSignal(0),
-		waveforms:        map[int][]wavePeak{},
+		waveforms:        map[string][]wavePeak{},
 		scrollX:          ui.NewSignal(0.0),
 		showWaves:        ui.NewSignal(true),
 		mediaPath:        ui.NewSignal(""),

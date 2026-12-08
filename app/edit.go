@@ -75,6 +75,46 @@ func (a *App) addClips() {
 	}()
 }
 
+// splitAtPlayhead cuts the clip under the playhead (or the chosen one) in
+// two at the playhead.
+func (a *App) splitAtPlayhead() {
+	clips := a.editClips.Peek()
+	starts, _ := layoutClips(clips)
+	sec := a.playhead.Peek()
+	idx := clipIndexAt(starts, clips, sec)
+	if idx < 0 {
+		idx = a.editSelected.Peek()
+		if idx < 0 || idx >= len(clips) {
+			return
+		}
+		sec = starts[idx] + clips[idx].length()/2
+	}
+	c := clips[idx]
+	off := sec - starts[idx]
+	if off <= 0.05 || (c.length() > 0 && off >= c.length()-0.05) {
+		a.editStatus.Set(locales.ErrorPrefix(locales.NothingToSplit()))
+		return
+	}
+	left, right := c, c
+	src := c.In + off
+	left.Out = src
+	right.In = src
+	for _, other := range clips {
+		if other.ID >= a.nextClipID {
+			a.nextClipID = other.ID + 1
+		}
+	}
+	right.ID = a.nextClipID
+	a.nextClipID++
+	out := make([]EditClip, 0, len(clips)+1)
+	out = append(out, clips[:idx]...)
+	out = append(out, left, right)
+	out = append(out, clips[idx+1:]...)
+	a.editClips.Set(out)
+	a.editSelected.Set(idx + 1)
+	a.startWaveform(right)
+}
+
 // selectedClip returns the chosen clip and its index.
 func (a *App) selectedClip() (EditClip, int, bool) {
 	list := a.editClips.Peek()
@@ -299,6 +339,7 @@ func (a *App) editPage() {
 
 		ui.Row().Style(rowStyle).Children(func() {
 			ui.Button(locales.AddClips()).OnClick(a.addClips)
+			ui.Button(locales.SplitClip()).OnClick(a.splitAtPlayhead)
 			ui.Button(locales.MoveUp()).OnClick(func() { a.moveClip(-1) }).Disabled(a.editRunning)
 			ui.Button(locales.MoveDown()).OnClick(func() { a.moveClip(1) }).Disabled(a.editRunning)
 			ui.Button(locales.RemoveClip()).OnClick(a.removeClip).Disabled(a.editRunning)

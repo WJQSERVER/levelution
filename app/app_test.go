@@ -479,6 +479,42 @@ func TestPeakIndex(t *testing.T) {
 	}
 }
 
+func TestSplitAtPlayhead(t *testing.T) {
+	a := New()
+	a.editClips.Set([]EditClip{
+		{ID: 1, Path: "a.wav", Duration: 10, In: 2, Out: 8},
+		{ID: 2, Path: "b.wav", Duration: 5},
+	})
+	// The first clip spans 0..6 s on the timeline.
+	a.playhead.Set(2.5)
+	a.splitAtPlayhead()
+	got := a.editClips.Peek()
+	if len(got) != 3 {
+		t.Fatalf("clips = %+v", got)
+	}
+	if got[0].In != 2 || got[0].Out != 4.5 {
+		t.Errorf("left = %+v", got[0])
+	}
+	if got[1].In != 4.5 || got[1].Out != 8 || got[1].ID == got[0].ID {
+		t.Errorf("right = %+v", got[1])
+	}
+	if got[2].ID != 2 {
+		t.Errorf("following clip = %+v", got[2])
+	}
+	if a.editSelected.Peek() != 1 {
+		t.Errorf("selection = %d, want 1", a.editSelected.Peek())
+	}
+
+	// With the playhead past the end, the chosen clip is split in the middle.
+	a.playhead.Set(100)
+	a.editSelected.Set(2)
+	a.splitAtPlayhead()
+	got = a.editClips.Peek()
+	if len(got) != 4 || got[2].Out != 2.5 || got[3].In != 2.5 {
+		t.Errorf("clips after second split = %+v", got)
+	}
+}
+
 func TestFontFamilies(t *testing.T) {
 	for _, family := range []string{"", "monospace", "Inter"} {
 		if got := fontFamilyOf(fontFamilyLabel(family)); got != family {

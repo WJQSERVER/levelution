@@ -86,6 +86,8 @@
   "showWaveforms": "波形缩略图",
   "regenerateWaveforms": "重新生成波形",
   "addClips": "添加片段",
+  "splitClip": "切割",
+  "nothingToSplit": "播放头不在片段内部，无法切割",
   "moveUp": "上移",
   "moveDown": "下移",
   "removeClip": "删除",
